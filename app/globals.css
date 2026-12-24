@@ -133,7 +133,8 @@ h1 em { color: var(--green); font-style: normal; }
   transform: translate(-50%, -50%);
   pointer-events: none;
 }
-.loading, .fallback { position: absolute; inset: 0; display: grid; place-content: center; color: var(--muted); }
+.poster { position: absolute; inset: 0; pointer-events: none; background: url("./tree/pine.webp") center / contain no-repeat; }
+.poster svg { position: absolute; height: auto; filter: drop-shadow(1px 3px 2px #45200044); }
 .fallback, .scene .sr-only:focus-within { position: absolute; inset: 12px; overflow: auto; background: #fff; padding: 16px; border-radius: 24px; }
 .fallback button, .scene .sr-only button { display: block; padding: 8px; }
 .hint, .preview-label {

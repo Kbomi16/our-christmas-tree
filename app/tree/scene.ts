@@ -15,16 +15,18 @@ function disposeMesh(mesh: T.Mesh | T.Points) {
   materials.forEach(material => material.dispose());
 }
 
-export function createScene(canvas: HTMLCanvasElement, marker: HTMLElement, onOpen: (id: number) => void) {
-  const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true });
+export function createScene(canvas: HTMLCanvasElement, marker: HTMLElement, poster: HTMLElement, onOpen: (id: number) => void) {
+  const context = canvas.getContext("webgl2", { antialias: true, alpha: true });
+  const renderer = context && new T.WebGLRenderer({ canvas, context, alpha: true });
   const scene = new T.Scene();
   const camera = new T.OrthographicCamera(-4, 4, 4, -4, 0.1, 50);
-  const { tree, base, glow, texture, shadeLeaves } = evergreen();
+  const model = renderer && evergreen();
+  const tree = model?.tree ?? new T.Group();
   const key = new T.DirectionalLight(0xfff3dd, 2.28);
   key.position.set(-4, 8, 5);
   const rim = new T.DirectionalLight(0xffe7b9, 2.5);
   rim.position.set(4, 4, -3);
-  scene.add(tree, base, new T.HemisphereLight(0xfffaff, 0xffdfd7, 1.4), key, rim);
+  if (model) scene.add(tree, model.base, new T.HemisphereLight(0xfffaff, 0xffdfd7, 1.4), key, rim);
 
   let groupKey = "";
   let decorations: T.Mesh | undefined, sample: T.Mesh | undefined;
@@ -40,8 +42,8 @@ export function createScene(canvas: HTMLCanvasElement, marker: HTMLElement, onOp
     width = canvas.clientWidth;
     height = canvas.clientHeight;
     if (!width || !height) return;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2, 1500 / Math.max(width, height)));
-    renderer.setSize(width, height, false);
+    renderer?.setPixelRatio(Math.min(window.devicePixelRatio, 2, 1500 / Math.max(width, height)));
+    renderer?.setSize(width, height, false);
     span = Math.max(7.35, 6.3 * height / width);
     camera.top = span / 2;
     camera.bottom = -camera.top;
@@ -75,6 +77,23 @@ export function createScene(canvas: HTMLCanvasElement, marker: HTMLElement, onOp
     return id;
   }
 
+  // Without WebGL, project the same interactive points onto a still of the bare model.
+  function projectPoster() {
+    camera.updateMatrixWorld();
+    const unit = zoom * height / span;
+    poster.style.backgroundSize = `${6.3 * unit}px ${7.35 * unit}px`;
+    poster.style.backgroundPosition = `center calc(50% + ${(center - 3.12) * unit * Math.cos(tilt)}px)`;
+    spots.forEach(({ position }, i) => {
+      const icon = poster.children[i] as SVGElement | undefined;
+      if (!icon) return;
+      const p = project(position);
+      icon.style.display = p ? "block" : "none";
+      if (p) {
+        icon.style.width = `${0.72 * unit}px`;
+        icon.style.transform = `translate(${p.x}px, ${p.y}px) translate(-50%, -60%)`;
+      }
+    });
+  }
   let frame = 0, lastTime = 0, dirty = true;
   function invalidate() {
     dirty = true;
@@ -95,9 +114,11 @@ export function createScene(canvas: HTMLCanvasElement, marker: HTMLElement, onOp
       camera.lookAt(0, center, 0);
       camera.zoom = zoom;
       camera.updateProjectionMatrix();
-      glow.material.uniforms.time.value = reduceMotion ? 0 : time / 1000;
-      glow.material.uniforms.scale.value = 0.56 * zoom * canvas.height / span;
-      renderer.render(scene, camera);
+      if (renderer && model) {
+        model.glow.material.uniforms.time.value = reduceMotion ? 0 : time / 1000;
+        model.glow.material.uniforms.scale.value = 0.56 * zoom * canvas.height / span;
+        renderer.render(scene, camera);
+      } else projectPoster();
       const focus = spots.find(s => s.id === focused);
       const p = focus && project(focus.position);
       marker.hidden = !p;
@@ -109,7 +130,7 @@ export function createScene(canvas: HTMLCanvasElement, marker: HTMLElement, onOp
       lastTime = time;
       dirty = false;
     }
-    if (moving || !reduceMotion) frame = requestAnimationFrame(render);
+    if (moving || (renderer && !reduceMotion)) frame = requestAnimationFrame(render);
   }
 
   function decorate(items: Ornament[]) {
@@ -129,7 +150,7 @@ export function createScene(canvas: HTMLCanvasElement, marker: HTMLElement, onOp
   function update(view: TreeView) {
     const items = view.preview ? view.items.slice(1) : view.items;
     const nextKey = items.map(item => item.id).join(",");
-    if (nextKey !== groupKey) {
+    if (renderer && nextKey !== groupKey) {
       if (decorations) {
         tree.remove(decorations);
         disposeMesh(decorations);
@@ -141,10 +162,10 @@ export function createScene(canvas: HTMLCanvasElement, marker: HTMLElement, onOp
       tree.remove(sample);
       disposeMesh(sample);
     }
-    sample = view.preview ? decorate([view.items[0]]) : undefined;
+    sample = renderer && view.preview ? decorate([view.items[0]]) : undefined;
     if (spots[0]?.id !== view.items[0]?.id || spots.length !== view.items.length) {
       spots = view.items.map(({ id }) => ({ id, position: placement(id).position }));
-      shadeLeaves(spots.map(spot => spot.position));
+      model?.shadeLeaves(spots.map(spot => spot.position));
     }
     if (view.preview || view.focusId !== focused || view.preview !== isPreview) {
       focused = view.focusId;
@@ -200,7 +221,7 @@ export function createScene(canvas: HTMLCanvasElement, marker: HTMLElement, onOp
       targetAngle += (next.x - previous.x) * 5 / width;
       const dy = (next.y - previous.y) / height;
       if (zoom > 1.12) targetCenter = T.MathUtils.clamp(targetCenter + dy * span / zoom, 1, 5.6);
-      else targetTilt = T.MathUtils.clamp(targetTilt + dy, -0.08, 0.48);
+      else if (renderer) targetTilt = T.MathUtils.clamp(targetTilt + dy, -0.08, 0.48);
       pointers.set(e.pointerId, next);
     }
     invalidate();
@@ -231,6 +252,7 @@ export function createScene(canvas: HTMLCanvasElement, marker: HTMLElement, onOp
   }, options);
   return {
     update,
+    webgl: !!renderer,
     destroy() {
       controller.abort();
       observer.disconnect();
@@ -238,8 +260,8 @@ export function createScene(canvas: HTMLCanvasElement, marker: HTMLElement, onOp
       scene.traverse(obj => {
         if (obj instanceof T.Mesh || obj instanceof T.Points) disposeMesh(obj);
       });
-      texture.dispose();
-      renderer.dispose();
+      model?.texture.dispose();
+      renderer?.dispose();
     },
   };
 }

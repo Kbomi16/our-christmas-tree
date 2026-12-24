@@ -14,14 +14,14 @@ const tiers = [
 const slots = [
   [0,-29],[0,39],
   [1,-53],[1,-7],[1,41],
-  [2,-62],[2,-21],[2,17],[2,55],
-  [3,-68],[3,-32],[3,1],[3,35],[3,69],
-  [0,148],[1,132],[1,203],[2,124],[2,174],[2,231],
-  [3,123],[3,155],[3,188],[3,231],
+  [2,-62],[2,-21],[2,17],[2,49],
+  [3,-68],[3,-32],[3,1],[3,35],[3,63],
+  [0,157],[1,150],[1,203],[2,142],[2,177],[2,222],
+  [3,137],[3,163],[3,191],[3,222],
   [2,0],[1,78],[3,-15],[0,-94],[2,-95],[3,52],
-  [1,-112],[3,-50],[0,95],[2,135],[1,-31],[3,91],
-  [2,200],[3,169],[1,159],[3,18],[2,-42],[3,-92],
-  [0,-161],[1,16],[3,129],[2,36],[1,-80],[3,210],
+  [1,-112],[3,-50],[0,95],[2,103],[1,-31],[3,91],
+  [2,200],[3,176],[1,111],[3,18],[2,-42],[3,-92],
+  [0,-153],[1,16],[3,110],[2,36],[1,-80],[3,210],
 ];
 
 export function placement(id: number) {
@@ -29,8 +29,8 @@ export function placement(id: number) {
   const [level, degrees] = slots[index];
   const tier = tiers[level];
   const angle = degrees * Math.PI / 180;
-  const offset = index >= 24 ? (index % 2 ? -0.28 : 0.33) : 0.113 * Math.sin(index * 2.5);
-  const radius = tier.r - 0.12 - offset * 0.57;
+  const offset = index >= 24 ? (index % 2 ? -0.22 : 0.27) : 0.1 * Math.sin(index * 2.5);
+  const radius = tier.r - 0.095 - offset * 0.48;
   const position = new T.Vector3(Math.sin(angle) * radius, tier.y + 0.53 + offset, Math.cos(angle) * radius);
   return { position, angle };
 }
@@ -99,7 +99,7 @@ function garland(level: number, bulbs: T.Vector3[], group: T.Group) {
   for (let i = 0; i < n * 2; i++) {
     const angle = (i + 0.4) * tau / (n * 2) + offset;
     const height = 0.76 + Math.sin(i * 17.2) * 0.15;
-    const radius = r - height * 0.61 + 0.098;
+    const radius = r - height * 0.61 + 0.055;
     const pos = new T.Vector3(Math.sin(angle) * radius, y + height, Math.cos(angle) * radius);
     if (i % 3 === 0) bulbs.push(pos);
     bead(group, i % 3 === 0 ? 0.032 : 0.047, i % 2 ? "#ffcc49" : "#fff0ca", ...pos.toArray());
@@ -127,7 +127,7 @@ function illumination(bulbs: T.Vector3[]) {
         intensity = 0.83 + 0.17 * sin(time * 2.3 + position.x * 23.0 + position.y * 2.0);
         gl_PointSize = scale * intensity;
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
-        gl_Position.z -= .008;
+        gl_Position.z -= .0021;
       }`,
     fragmentShader: `
       varying float intensity;
