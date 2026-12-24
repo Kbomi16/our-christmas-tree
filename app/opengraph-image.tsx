@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { ImageResponse } from "next/og";
 
-export const alt = "따뜻한 조명과 장식이 달린 우리들의 크리스마스 트리";
+export const alt = "따뜻한 조명과 장식이 달린 우크트";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
@@ -52,7 +52,7 @@ export default async function Image() {
             로그인 없이 함께 꾸며요
           </div>
           <div style={{ display: "flex", flexDirection: "column", fontSize: 58, fontWeight: 700, lineHeight: 1.22, letterSpacing: -2 }}>
-            <span>모두 함께 꾸미는</span>
+            <span>우크트</span>
             <span style={{ color: "#137749" }}>크리스마스 트리</span>
           </div>
           <div style={{ marginTop: 24, fontSize: 28, lineHeight: 1.45, color: "#6e7078", fontWeight: 500 }}>

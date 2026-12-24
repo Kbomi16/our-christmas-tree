@@ -10,7 +10,7 @@ import {
   capacity, celebrationAt, colors, limits, parseDraft, shapes, type Color,
   type Draft, type Ornament, type Shape, type TreePage,
 } from "../lib/ornaments";
-import { addOrnament, alreadyHung, listOrnaments, watchOrnaments } from "../lib/tree";
+import { addOrnament, alreadyHung, listFeed, listOrnaments, watchOrnaments } from "../lib/tree";
 import { visitorId } from "../lib/visitor";
 import Music from "./Music";
 import OrnamentIcon from "./OrnamentIcon";
@@ -20,6 +20,7 @@ import logo from "./icon.svg";
 
 type Step = "intro" | "home" | "choose" | "write" | "success";
 const emptyDraft: Draft = { shape: "ball", color: "red", nickname: "", memo: "" };
+const feedStep = 8;
 const formatDate = new Intl.DateTimeFormat("ko-KR", {
   timeZone: "Asia/Seoul", month: "long", day: "numeric", hour: "numeric", minute: "2-digit",
 });
@@ -55,6 +56,8 @@ export default function Page() {
   const [step, setStep] = useState<Step>("intro");
   const [page, setPage] = useState(0);
   const [tree, setTree] = useState<TreePage>({ items: [], total: 0 });
+  const [feed, setFeed] = useState<Ornament[]>([]);
+  const [feedLimit, setFeedLimit] = useState(feedStep);
   const [draft, setDraft] = useState(emptyDraft);
   const [opened, setOpened] = useState<Ornament>();
   const [mine, setMine] = useState<number>();
@@ -73,9 +76,10 @@ export default function Page() {
     let active = true;
     async function refresh() {
       try {
-        const result = await listOrnaments(page);
+        const [result, recent] = await Promise.all([listOrnaments(page), listFeed(feedLimit)]);
         if (!active) return;
         setTree(prev => prev.total === result.total && prev.items[0]?.id === result.items[0]?.id ? prev : result);
+        setFeed(recent.items);
         if (!loaded.current) {
           loaded.current = true;
           setSnap(result.total >= celebrationAt);
@@ -91,7 +95,7 @@ export default function Page() {
       active = false;
       stop();
     };
-  }, [page, mine]);
+  }, [page, mine, feedLimit]);
 
   useEffect(() => {
     alreadyHung(visitorId()).then(setHung).catch(() => {});
@@ -158,7 +162,7 @@ export default function Page() {
         {preview ?
           <button className="round" aria-label="뒤로 가기" disabled={saving} onClick={() => go(step === "write" ? "choose" : "home")}><ChevronLeft /></button>
           : <button className="brand" onClick={() => { setPage(0); go("intro"); }}>
-            <Image src={logo} alt="" width={33} height={36} priority />우리들의 크리스마스 트리
+            <Image src={logo} alt="" width={33} height={36} priority />우크트
           </button>}
         {preview && <div className="steps" aria-hidden><i/><i/></div>}
         <div className="flex gap-2.5">
@@ -176,7 +180,12 @@ export default function Page() {
           {step === "home" && <>
             <span className="badge"><Heart size={15} fill="currentColor" />{Math.min(tree.total, celebrationAt)} / {celebrationAt}</span>
             <h1>모두가 함께 꾸미는<br/><em>크리스마스 트리예요</em></h1>
-            <p className="description">함께 장식 {celebrationAt}개를 달면<br className="desktop-break"/> 트리 불빛이 켜져요.</p>
+            {festive
+              ? <p className="description">장식 50개가 모였어요. 트리 불빛이 켜졌어요.</p>
+              : <div className="share-call">
+                <p className="description">장식 50개가 모이면 트리 불빛이 켜져요. 친구에게 공유해서 함께 채워 주세요!</p>
+                <button className="secondary share-now" onClick={share}><Share2 /> 공유하기</button>
+              </div>}
           </>}
           {step === "success" && <>
             <span className="badge"><CircleCheck size={17}/>등록 완료</span>
@@ -259,6 +268,29 @@ export default function Page() {
             </form>}
         </div>
       </section>
+      {step === "home" && !solo &&
+        <section className="feed">
+          <h2>남긴 사람들</h2>
+          {feed.length === 0
+            ? <p className="feed-empty">아직 남겨진 장식이 없어요. 첫 장식을 달아 트리를 채워 주세요.</p>
+            : <ol>
+              {feed.map(item => (
+                <li key={item.id}>
+                  <button type="button" onClick={() => setOpened(item)}>
+                    <OrnamentIcon {...item} />
+                    <span>
+                      <strong>{item.nickname}</strong>
+                      <em>{colors[item.color].name} {shapes[item.shape]}</em>
+                      <span className="feed-memo">{item.memo}</span>
+                      <time dateTime={new Date(item.createdAt).toISOString()}>{formatDate.format(item.createdAt)} (KST)</time>
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ol>}
+          {feed.length < tree.total &&
+            <button className="secondary" type="button" onClick={() => setFeedLimit(limit => limit + feedStep)}>더 보기</button>}
+        </section>}
       {solo && <button className="solo-back" onClick={() => setSolo(false)}>돌아가기</button>}
       {opened && <Note item={opened} hung={hung} close={() => setOpened(undefined)} start={begin}/>}
       {(notice || offline) && <div className="toast" role="status">{notice || "트리에 다시 연결하고 있어요."}</div>}
