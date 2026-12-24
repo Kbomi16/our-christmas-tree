@@ -7,6 +7,7 @@ export type TreeView = {
   items: Ornament[];
   focusId?: number;
   preview: boolean;
+  festive?: boolean;
 };
 
 function disposeMesh(mesh: T.Mesh | T.Points) {
@@ -26,7 +27,9 @@ export function createScene(canvas: HTMLCanvasElement, marker: HTMLElement, post
   key.position.set(-4, 8, 5);
   const rim = new T.DirectionalLight(0xffe7b9, 2.5);
   rim.position.set(4, 4, -3);
-  if (model) scene.add(tree, model.base, new T.HemisphereLight(0xfffaff, 0xffdfd7, 1.4), key, rim);
+  const hemi = new T.HemisphereLight(0xfffaff, 0xffdfd7, 1.4);
+  if (model) scene.add(tree, model.base, hemi, key, rim);
+  let glow = 0, targetGlow = 0;
 
   let groupKey = "";
   let decorations: T.Mesh | undefined, sample: T.Mesh | undefined;
@@ -102,13 +105,17 @@ export function createScene(canvas: HTMLCanvasElement, marker: HTMLElement, post
   function render(time: number) {
     frame = 0;
     const moving = Math.abs(angle - targetAngle) + Math.abs(zoom - targetZoom) +
-      Math.abs(tilt - targetTilt) + Math.abs(center - targetCenter) > 0.0005;
+      Math.abs(tilt - targetTilt) + Math.abs(center - targetCenter) + Math.abs(glow - targetGlow) > 0.0005;
     if (!document.hidden && width && height && (moving || dirty || time - lastTime > 65)) {
       const ease = reduceMotion ? 1 : 1 - Math.exp(-Math.min(50, time - lastTime) * (pointers.size ? 0.038 : 0.014));
       angle += (targetAngle - angle) * ease;
       zoom += (targetZoom - zoom) * ease;
       tilt += (targetTilt - tilt) * ease;
       center += (targetCenter - center) * ease;
+      glow += (targetGlow - glow) * (reduceMotion ? 1 : 0.045);
+      key.intensity = 2.28 + glow * 0.7;
+      rim.intensity = 2.5 + glow * 1.1;
+      hemi.intensity = 1.4 + glow * 0.35;
       tree.rotation.y = angle;
       camera.position.set(0, center + 14 * Math.sin(tilt), 14 * Math.cos(tilt));
       camera.lookAt(0, center, 0);
@@ -116,7 +123,7 @@ export function createScene(canvas: HTMLCanvasElement, marker: HTMLElement, post
       camera.updateProjectionMatrix();
       if (renderer && model) {
         model.glow.material.uniforms.time.value = reduceMotion ? 0 : time / 1000;
-        model.glow.material.uniforms.scale.value = 0.56 * zoom * canvas.height / span;
+        model.glow.material.uniforms.scale.value = (0.56 + glow * 0.28) * zoom * canvas.height / span;
         renderer.render(scene, camera);
       } else projectPoster();
       const focus = spots.find(s => s.id === focused);
@@ -148,6 +155,7 @@ export function createScene(canvas: HTMLCanvasElement, marker: HTMLElement, post
     return mesh;
   }
   function update(view: TreeView) {
+    targetGlow = view.festive ? 1 : 0;
     const items = view.preview ? view.items.slice(1) : view.items;
     const nextKey = items.map(item => item.id).join(",");
     if (renderer && nextKey !== groupKey) {

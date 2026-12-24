@@ -1,13 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import Image from "next/image";
 import {
   ArrowRight, Check, ChevronLeft, ChevronRight, CircleCheck, Heart, Plus,
   Rotate3D, Share2, X,
 } from "lucide-react";
 import {
-  capacity, colors, limits, parseDraft, shapes, type Color,
+  capacity, celebrationAt, colors, limits, parseDraft, shapes, type Color,
   type Draft, type Ornament, type Shape, type TreePage,
 } from "../lib/ornaments";
 import Music from "./Music";
@@ -21,6 +21,8 @@ const emptyDraft: Draft = { shape: "ball", color: "red", nickname: "", memo: "" 
 const formatDate = new Intl.DateTimeFormat("ko-KR", {
   timeZone: "Asia/Seoul", month: "long", day: "numeric", hour: "numeric", minute: "2-digit",
 });
+const subscribeQuery = () => () => {};
+const readCelebrate = () => new URLSearchParams(location.search).get("celebrate") === "1";
 
 function Note({ item, close, start }: { item: Ornament; close: () => void; start: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -59,7 +61,11 @@ export default function Page() {
   const [saving, setSaving] = useState(false);
   const [offline, setOffline] = useState(false);
   const [notice, setNotice] = useState("");
+  const [previewShow, setPreviewShow] = useState<boolean | null>(null);
   const preview = step === "choose" || step === "write";
+  const fromQuery = useSyncExternalStore(subscribeQuery, readCelebrate, () => false);
+  const showing = previewShow ?? fromQuery;
+  const festive = showing || tree.total >= celebrationAt;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -94,10 +100,10 @@ export default function Page() {
 
   const { shape, color } = draft;
   const view = useMemo(() => {
-    if (!preview) return { items: tree.items, preview, focusId: step === "success" ? mine : undefined };
+    if (!preview) return { items: tree.items, preview, festive, focusId: step === "success" ? mine : undefined };
     const sample = { ...emptyDraft, id: tree.total + 1, createdAt: 0, shape, color };
-    return { items: [sample, ...tree.items.slice(0, capacity - 1)], preview, focusId: sample.id };
-  }, [tree, shape, color, preview, step, mine]);
+    return { items: [sample, ...tree.items.slice(0, capacity - 1)], preview, festive, focusId: sample.id };
+  }, [tree, shape, color, preview, step, mine, festive]);
 
   function go(next: Step) {
     setStep(next);
@@ -143,8 +149,9 @@ export default function Page() {
   }
 
   return (
-    <main className={`page ${step} ${preview ? "editor" : ""}`}>
-      <Winter />
+    <main className={`page ${step} ${preview ? "editor" : ""} ${festive ? "festive" : ""}`}>
+      <Winter festive={festive} />
+      {festive && <p className="cheer" role="status">장식 50개가 모였어요!</p>}
       <header>
         {preview ?
           <button className="round" aria-label="뒤로 가기" disabled={saving} onClick={() => go(step === "write" ? "choose" : "home")}><ChevronLeft /></button>
@@ -194,7 +201,13 @@ export default function Page() {
 
         <div className="actions">
           {step === "intro" && <button className="primary" onClick={() => go("home")}>트리 보러 가기 <ArrowRight /></button>}
-          {step === "home" && <button className="primary" onClick={begin}><Plus /> 내 장식 달기</button>}
+          {step === "home" && <div className="home-actions">
+            <button className="primary" onClick={begin}><Plus /> 내 장식 달기</button>
+            {tree.total < celebrationAt &&
+              <button className="preview-show" onClick={() => setPreviewShow(!showing)}>
+                {showing ? "미리보기 끄기" : "50개 연출 미리보기"}
+              </button>}
+          </div>}
           {step === "success" && <div className="flex gap-3">
             <button className="secondary" onClick={() => go("home")}>트리 둘러보기</button>
             <button className="primary" onClick={share}><Share2 /> 공유하기</button>
