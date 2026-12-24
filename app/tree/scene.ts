@@ -19,14 +19,15 @@ export function createScene(canvas: HTMLCanvasElement, marker: HTMLElement, onOp
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true });
   const scene = new T.Scene();
   const camera = new T.OrthographicCamera(-4, 4, 4, -4, 0.1, 50);
-  const { tree, base, glow, texture } = evergreen();
+  const { tree, base, glow, texture, shadeLeaves } = evergreen();
   const key = new T.DirectionalLight(0xfff3dd, 2.28);
   key.position.set(-4, 8, 5);
   const rim = new T.DirectionalLight(0xffe7b9, 2.5);
   rim.position.set(4, 4, -3);
-  scene.add(tree, base, new T.HemisphereLight(0xfffaff, 0xffdfd7, 1.64), key, rim);
+  scene.add(tree, base, new T.HemisphereLight(0xfffaff, 0xffdfd7, 1.4), key, rim);
 
-  let decorations: T.Mesh | undefined;
+  let groupKey = "";
+  let decorations: T.Mesh | undefined, sample: T.Mesh | undefined;
   let spots: { id: number; position: T.Vector3 }[] = [];
   let focused: number | undefined;
   let isPreview = false;
@@ -111,26 +112,41 @@ export function createScene(canvas: HTMLCanvasElement, marker: HTMLElement, onOp
     if (moving || !reduceMotion) frame = requestAnimationFrame(render);
   }
 
-  function update(view: TreeView) {
-    if (decorations) {
-      tree.remove(decorations);
-      disposeMesh(decorations);
-    }
+  function decorate(items: Ornament[]) {
     const group = new T.Group();
-    spots = view.items.map(item => {
+    for (const item of items) {
       const { angle, position } = placement(item.id);
       const model = ornament(item);
       model.position.copy(position);
-      model.rotation.y += angle;
+      model.rotation.y += angle - 0.23 * Math.sin(2 * angle);
       if (item.shape !== "cane") model.rotation.z = Math.sin(item.id * 4) * 0.14;
       group.add(model);
-      return { id: item.id, position };
-    });
-    if (spots.length) {
-      decorations = bake(group, 48, 0xffefee);
-      tree.add(decorations);
     }
-    if (view.focusId !== focused || view.preview !== isPreview) {
+    const mesh = bake(group, 52, 0xc3b7ae);
+    tree.add(mesh);
+    return mesh;
+  }
+  function update(view: TreeView) {
+    const items = view.preview ? view.items.slice(1) : view.items;
+    const nextKey = items.map(item => item.id).join(",");
+    if (nextKey !== groupKey) {
+      if (decorations) {
+        tree.remove(decorations);
+        disposeMesh(decorations);
+      }
+      groupKey = nextKey;
+      decorations = items.length ? decorate(items) : undefined;
+    }
+    if (sample) {
+      tree.remove(sample);
+      disposeMesh(sample);
+    }
+    sample = view.preview ? decorate([view.items[0]]) : undefined;
+    if (spots[0]?.id !== view.items[0]?.id || spots.length !== view.items.length) {
+      spots = view.items.map(({ id }) => ({ id, position: placement(id).position }));
+      shadeLeaves(spots.map(spot => spot.position));
+    }
+    if (view.preview || view.focusId !== focused || view.preview !== isPreview) {
       focused = view.focusId;
       isPreview = view.preview;
       const focus = focused && placement(focused);

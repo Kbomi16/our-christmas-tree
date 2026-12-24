@@ -16,8 +16,8 @@ const slots = [
   [1,-53],[1,-7],[1,41],
   [2,-62],[2,-21],[2,17],[2,55],
   [3,-68],[3,-32],[3,1],[3,35],[3,69],
-  [0,148],[1,119],[1,203],[2,105],[2,165],[2,231],
-  [3,110],[3,147],[3,188],[3,231],
+  [0,148],[1,132],[1,203],[2,124],[2,174],[2,231],
+  [3,123],[3,155],[3,188],[3,231],
   [2,0],[1,78],[3,-15],[0,-94],[2,-95],[3,52],
   [1,-112],[3,-50],[0,95],[2,135],[1,-31],[3,91],
   [2,200],[3,169],[1,159],[3,18],[2,-42],[3,-92],
@@ -30,7 +30,7 @@ export function placement(id: number) {
   const tier = tiers[level];
   const angle = degrees * Math.PI / 180;
   const offset = index >= 24 ? (index % 2 ? -0.28 : 0.33) : 0.113 * Math.sin(index * 2.5);
-  const radius = tier.r - 0.085 - offset * 0.52;
+  const radius = tier.r - 0.12 - offset * 0.57;
   const position = new T.Vector3(Math.sin(angle) * radius, tier.y + 0.53 + offset, Math.cos(angle) * radius);
   return { position, angle };
 }
@@ -56,7 +56,7 @@ function foliage(level: number) {
   const segments = n * 16;
   const geo = new T.BufferGeometry();
   const points = [], rgb = [], indices = [];
-  const green = new T.Color(["#29985c", "#198951", "#14804c", "#10774a"][level]);
+  const green = new T.Color(["#29985b", "#198951", "#14804c", "#10774a"][level]);
   for (const [j, [width, height, light]] of rings.entries()) {
     for (let i = 0; i < segments; i++) {
       const a = i / segments * tau;
@@ -65,7 +65,7 @@ function foliage(level: number) {
       const radius = width * r + (wave - 0.55) * 0.108 * strength * width;
       const dy = (0.55 - wave) * 0.205 * strength ** 3 * width;
       points.push(Math.sin(a) * radius, y + height + dy, Math.cos(a) * radius);
-      const shade = light * (1 - 0.18 * (1 - wave) * strength);
+      const shade = light * (1 - 0.28 * (1 - wave) * strength);
       rgb.push(green.r * shade, green.g * shade, green.b * shade);
       if (j === 0) continue;
       const start = (j - 1) * segments;
@@ -85,7 +85,7 @@ function garland(level: number, bulbs: T.Vector3[], group: T.Group) {
   const path: T.Vector3[] = [];
   for (let i = 0; i < 180; i++) {
     const a = i / 180 * tau;
-    const dy = 0.26 + 0.154 * Math.sin(a * 3 + level * 2) + 0.08 * Math.sin(a + offset);
+    const dy = 0.24 + 0.14 * Math.sin(a * 3 + level * 2) + 0.07 * Math.sin(a + offset);
     const radius = r - dy * 0.53 + 0.1 + 0.086 * (scallop(level, a) - 0.5);
     path.push(new T.Vector3(Math.sin(a) * radius, y + dy, Math.cos(a) * radius));
   }
@@ -98,11 +98,21 @@ function garland(level: number, bulbs: T.Vector3[], group: T.Group) {
   }
   for (let i = 0; i < n * 2; i++) {
     const angle = (i + 0.4) * tau / (n * 2) + offset;
-    const height = 0.79 + Math.sin(i * 17.2) * 0.12;
+    const height = 0.76 + Math.sin(i * 17.2) * 0.15;
     const radius = r - height * 0.61 + 0.098;
     const pos = new T.Vector3(Math.sin(angle) * radius, y + height, Math.cos(angle) * radius);
     if (i % 3 === 0) bulbs.push(pos);
-    bead(group, i % 3 === 0 ? 0.036 : 0.059, i % 2 ? "#ffcc49" : "#fff0ca", ...pos.toArray());
+    bead(group, i % 3 === 0 ? 0.032 : 0.047, i % 2 ? "#ffcc49" : "#fff0ca", ...pos.toArray());
+  }
+  if (!level) {
+    for (let i = 0; i < 14; i++) {
+      const a = i / 14 * tau;
+      const dy = 1.16 + 0.12 * Math.sin(a * 2);
+      const radius = 0.41 - (dy - 1.16) * 0.58;
+      const pos = new T.Vector3(Math.sin(a) * radius, y + dy, Math.cos(a) * radius);
+      if (i % 2 === 0) bulbs.push(pos);
+      bead(group, 0.039, "#ffc348", ...pos.toArray());
+    }
   }
 }
 
@@ -124,11 +134,12 @@ function illumination(bulbs: T.Vector3[]) {
       void main() {
         float d = length(gl_PointCoord - 0.5);
         float glow = max(0., 1. - d * 2.);
-        vec3 color = vec3(1., .53, .09) * glow * glow * intensity;
-        color += vec3(1., .95, .64) * (1. - smoothstep(.05, .103, d));
-        gl_FragColor = vec4(color, 1.);
+        float halo = glow * glow * intensity * .85;
+        float core = 1. - smoothstep(.05, .103, d);
+        vec3 color = vec3(1., .52, .09) * halo + vec3(1., .95, .64) * core;
+        gl_FragColor = vec4(color, min(1., core + halo * .45));
       }`,
-    blending: T.AdditiveBlending, transparent: true, depthWrite: false,
+    premultipliedAlpha: true, transparent: true, depthWrite: false,
   });
   return new T.Points(geo, material);
 }
@@ -154,13 +165,32 @@ export function evergreen() {
     part(leaves, foliage(i), "#fff");
     garland(i, bulbs, trim);
   });
-  part(leaves, new T.CylinderGeometry(0.34, 0.38, 1.3, 24), "#955432", 0, 0.66);
+  part(leaves, new T.CylinderGeometry(0.31, 0.35, 1.3, 24), "#784127", 0, 0.66);
   const topper = star(trim, 0.53, "#ffbd22");
   topper.position.y = 6.07;
   topper.rotation.set(-0.07, -0.16, 0.1);
   part(trim, new T.CylinderGeometry(0.038, 0.079, 0.35), "#ffc642", 0, 5.7);
   const glow = illumination(bulbs);
-  tree.add(bake(leaves, 16, 0x182821), bake(trim, 42, 0xffedbc), glow);
+  const pine = bake(leaves, 16, 0x16231a);
+  tree.add(pine, bake(trim, 42, 0xc5a87b), glow);
+  const original = pine.geometry.getAttribute("color").array.slice();
+  // Bake contact shadows into the needles only when an ornament changes.
+  function shadeLeaves(spots: T.Vector3[]) {
+    const vertices = pine.geometry.getAttribute("position");
+    const colors = pine.geometry.getAttribute("color");
+    const point = new T.Vector3();
+    for (let i = 0; i < vertices.count; i++) {
+      point.fromBufferAttribute(vertices, i);
+      let shade = 1;
+      for (const pos of spots) {
+        if (Math.abs(pos.y - point.y) > 0.52) continue;
+        const d = point.distanceToSquared(pos);
+        if (d < 0.27) shade *= 0.34 + 0.66 * T.MathUtils.smoothstep(d, 0.018, 0.27);
+      }
+      colors.setXYZ(i, original[i*3] * shade, original[i*3+1] * shade, original[i*3+2] * shade);
+    }
+    colors.needsUpdate = true;
+  }
 
   const base = new T.Group();
   const presents = new T.Group();
@@ -184,10 +214,10 @@ export function evergreen() {
     presents.add(box);
     shadow(x, z, size * 2.15, size * 2.15, 0.65);
   }
-  parcel(-2.03, 0.48, 0.88, 1.1, 0.32, "#ef404d", "#ffe4ae");
-  parcel(-1.46, 1.44, 0.72, 0.81, -0.28, "#ff9eae", "#fff4de");
-  parcel(2.07, 0.38, 0.78, 1.04, -0.34, "#ffbd39", "#e94741");
-  parcel(1.5, 1.29, 0.89, 0.78, 0.29, "#81b9fb", "#fff2d4");
+  parcel(-2.15, 0.72, 0.86, 1.14, 0.38, "#ef404d", "#ffe4ae");
+  parcel(-1.46, 1.61, 0.72, 0.81, -0.37, "#ff9eae", "#fff4de");
+  parcel(2.13, 0.45, 0.79, 1.09, -0.38, "#ffbd39", "#e94741");
+  parcel(1.46, 1.44, 0.89, 0.78, 0.36, "#81b9fb", "#fff2d4");
   base.add(bake(presents, 28, 0x594337));
-  return { tree, base, glow, texture };
+  return { tree, base, glow, texture, shadeLeaves };
 }
