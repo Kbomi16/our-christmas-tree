@@ -28,7 +28,9 @@ export default function Preview() {
       <div className="admin-tree">
         <Tree view={{ items, preview: false, festive: true, snap: true }} onOpen={() => {}} />
       </div>
-      <button className="secondary" onClick={() => setOn(false)}>미리보기 끄기</button>
+      <div className="admin-preview-bar">
+        <button className="secondary" onClick={() => setOn(false)}>미리보기 끄기</button>
+      </div>
     </section>
   );
 }
