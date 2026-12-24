@@ -38,7 +38,15 @@ export async function listOrnaments(page: number): Promise<TreePage> {
   return { items: (data as OrnamentRow[]).map(toOrnament), total: count ?? data.length };
 }
 
-export async function addOrnament(draft: Draft): Promise<Ornament> {
+export async function alreadyHung(visitor: string) {
+  const client = treeClient();
+  if (!client) throw new Error("supabase");
+  const { data, error } = await client.rpc("already_hung", { visitor });
+  if (error) throw error;
+  return Boolean(data);
+}
+
+export async function addOrnament(draft: Draft, visitor: string): Promise<Ornament> {
   const client = treeClient();
   if (!client) throw new Error("supabase");
   const { data, error } = await client
@@ -48,6 +56,7 @@ export async function addOrnament(draft: Draft): Promise<Ornament> {
       color: draft.color,
       nickname: draft.nickname,
       memo: draft.memo,
+      visitor_id: visitor,
     })
     .select("id, shape, color, nickname, memo, pos_x, pos_y, pos_z, created_at")
     .single();

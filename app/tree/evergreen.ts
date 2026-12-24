@@ -87,7 +87,7 @@ function foliage(level: number) {
   return geo;
 }
 
-function garland(level: number, bulbs: T.Vector3[], group: T.Group) {
+function garland(level: number, bulbs: T.Vector3[], group: T.Group, lamps: T.Group) {
   const { y, r, n, offset } = tiers[level];
   const path: T.Vector3[] = [];
   for (let i = 0; i < 180; i++) {
@@ -101,7 +101,7 @@ function garland(level: number, bulbs: T.Vector3[], group: T.Group) {
   for (let i = 0; i < n * 3; i++) {
     const pos = curve.getPointAt(i / (n * 3));
     bulbs.push(pos);
-    bead(group, 0.044, "#fff7ba", ...pos.toArray());
+    lamps.add(bead(new T.Group(), 0.044, "#fff7ba", ...pos.toArray()));
   }
   for (let i = 0; i < n * 2; i++) {
     const angle = (i + 0.4) * tau / (n * 2) + offset;
@@ -109,7 +109,7 @@ function garland(level: number, bulbs: T.Vector3[], group: T.Group) {
     const radius = r - height * 0.61 + 0.055;
     const pos = new T.Vector3(Math.sin(angle) * radius, y + height, Math.cos(angle) * radius);
     if (i % 3 === 0) bulbs.push(pos);
-    bead(group, i % 3 === 0 ? 0.032 : 0.047, i % 2 ? "#ffcc49" : "#fff0ca", ...pos.toArray());
+    lamps.add(bead(new T.Group(), i % 3 === 0 ? 0.032 : 0.047, i % 2 ? "#ffcc49" : "#fff0ca", ...pos.toArray()));
   }
   if (!level) {
     for (let i = 0; i < 14; i++) {
@@ -118,7 +118,7 @@ function garland(level: number, bulbs: T.Vector3[], group: T.Group) {
       const radius = 0.41 - (dy - 1.16) * 0.58;
       const pos = new T.Vector3(Math.sin(a) * radius, y + dy, Math.cos(a) * radius);
       if (i % 2 === 0) bulbs.push(pos);
-      bead(group, 0.039, "#ffc348", ...pos.toArray());
+      lamps.add(bead(new T.Group(), 0.039, "#ffc348", ...pos.toArray()));
     }
   }
 }
@@ -126,17 +126,18 @@ function garland(level: number, bulbs: T.Vector3[], group: T.Group) {
 function illumination(bulbs: T.Vector3[]) {
   const geo = new T.BufferGeometry().setFromPoints(bulbs);
   const material = new T.ShaderMaterial({
-    uniforms: { time: { value: 0 }, scale: { value: 1 } },
+    uniforms: { time: { value: 0 }, scale: { value: 1 }, lights: { value: 0 } },
     vertexShader: `
-      uniform float time, scale;
+      uniform float time, scale, lights;
       varying float intensity;
       void main() {
         intensity = 0.83 + 0.17 * sin(time * 2.3 + position.x * 23.0 + position.y * 2.0);
-        gl_PointSize = scale * intensity;
+        gl_PointSize = scale * intensity * lights;
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
         gl_Position.z -= .0021;
       }`,
     fragmentShader: `
+      uniform float lights;
       varying float intensity;
       void main() {
         float d = length(gl_PointCoord - 0.5);
@@ -144,7 +145,7 @@ function illumination(bulbs: T.Vector3[]) {
         float halo = glow * glow * intensity * .85;
         float core = 1. - smoothstep(.05, .103, d);
         vec3 color = vec3(1., .52, .09) * halo + vec3(1., .95, .64) * core;
-        gl_FragColor = vec4(color, min(1., core + halo * .45));
+        gl_FragColor = vec4(color * lights, min(1., core + halo * .45) * lights);
       }`,
     premultipliedAlpha: true, transparent: true, depthWrite: false,
   });
@@ -166,11 +167,16 @@ function softShadow() {
 
 export function evergreen() {
   const tree = new T.Group();
-  const leaves = new T.Group(), trim = new T.Group();
+  const leaves = new T.Group(), trim = new T.Group(), lamps = new T.Group();
   const bulbs: T.Vector3[] = [];
+  const lit = new T.Color();
+  const dim = new T.Color("#3a3328");
   tiers.forEach((_, i) => {
     part(leaves, foliage(i), "#fff");
-    garland(i, bulbs, trim);
+    garland(i, bulbs, trim, lamps);
+  });
+  lamps.traverse(obj => {
+    if (obj instanceof T.Mesh) obj.userData.lit = obj.material.color.clone();
   });
   part(leaves, new T.CylinderGeometry(0.31, 0.35, 1.3, 24), "#784127", 0, 0.66);
   const topper = star(trim, 0.53, "#ffbd22");
@@ -179,7 +185,16 @@ export function evergreen() {
   part(trim, new T.CylinderGeometry(0.038, 0.079, 0.35), "#ffc642", 0, 5.7);
   const glow = illumination(bulbs);
   const pine = bake(leaves, 16, 0x16231a);
-  tree.add(pine, bake(trim, 42, 0xc5a87b), glow);
+  tree.add(pine, bake(trim, 42, 0xc5a87b), lamps, glow);
+  function setLights(amount: number) {
+    glow.material.uniforms.lights.value = amount;
+    lamps.traverse(obj => {
+      if (!(obj instanceof T.Mesh)) return;
+      lit.copy(obj.userData.lit as T.Color);
+      obj.material.color.copy(dim).lerp(lit, amount);
+    });
+  }
+  setLights(0);
   const original = pine.geometry.getAttribute("color").array.slice();
   // Bake contact shadows into the needles only when an ornament changes.
   function shadeLeaves(spots: T.Vector3[]) {
@@ -226,5 +241,5 @@ export function evergreen() {
   parcel(2.13, 0.45, 0.79, 1.09, -0.38, "#ffbd39", "#e94741");
   parcel(1.46, 1.44, 0.89, 0.78, 0.36, "#81b9fb", "#fff2d4");
   base.add(bake(presents, 28, 0x594337));
-  return { tree, base, glow, texture, shadeLeaves };
+  return { tree, base, glow, texture, shadeLeaves, setLights };
 }

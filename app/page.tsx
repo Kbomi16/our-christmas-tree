@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import Image from "next/image";
 import {
   ArrowRight, Check, ChevronLeft, ChevronRight, CircleCheck, Heart, Plus,
@@ -10,7 +10,8 @@ import {
   capacity, celebrationAt, colors, limits, parseDraft, shapes, type Color,
   type Draft, type Ornament, type Shape, type TreePage,
 } from "../lib/ornaments";
-import { addOrnament, listOrnaments, watchOrnaments } from "../lib/tree";
+import { addOrnament, alreadyHung, listOrnaments, watchOrnaments } from "../lib/tree";
+import { visitorId } from "../lib/visitor";
 import Music from "./Music";
 import OrnamentIcon from "./OrnamentIcon";
 import Tree from "./tree/Tree";
@@ -22,10 +23,8 @@ const emptyDraft: Draft = { shape: "ball", color: "red", nickname: "", memo: "" 
 const formatDate = new Intl.DateTimeFormat("ko-KR", {
   timeZone: "Asia/Seoul", month: "long", day: "numeric", hour: "numeric", minute: "2-digit",
 });
-const subscribeQuery = () => () => {};
-const readCelebrate = () => new URLSearchParams(location.search).get("celebrate") === "1";
 
-function Note({ item, close, start }: { item: Ornament; close: () => void; start: () => void }) {
+function Note({ item, close, start, hung }: { item: Ornament; close: () => void; start: () => void; hung: boolean }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const el = dialog.current!;
@@ -46,7 +45,7 @@ function Note({ item, close, start }: { item: Ornament; close: () => void; start
         </div>
         <p className="memo">{item.memo}</p>
         <div className="text-sm text-stone-500">{formatDate.format(item.createdAt)} (KST)</div>
-        <button className="primary" onClick={start}>나도 장식 달기</button>
+        {!hung && <button className="primary" onClick={start}>나도 장식 달기</button>}
       </div>
     </dialog>
   );
@@ -62,11 +61,13 @@ export default function Page() {
   const [saving, setSaving] = useState(false);
   const [offline, setOffline] = useState(false);
   const [notice, setNotice] = useState("");
-  const [previewShow, setPreviewShow] = useState<boolean | null>(null);
+  const [hung, setHung] = useState(false);
+  const [names, setNames] = useState(false);
+  const [solo, setSolo] = useState(false);
+  const [snap, setSnap] = useState(false);
+  const loaded = useRef(false);
   const preview = step === "choose" || step === "write";
-  const fromQuery = useSyncExternalStore(subscribeQuery, readCelebrate, () => false);
-  const showing = previewShow ?? fromQuery;
-  const festive = showing || tree.total >= celebrationAt;
+  const festive = tree.total >= celebrationAt;
 
   useEffect(() => {
     let active = true;
@@ -75,6 +76,10 @@ export default function Page() {
         const result = await listOrnaments(page);
         if (!active) return;
         setTree(prev => prev.total === result.total && prev.items[0]?.id === result.items[0]?.id ? prev : result);
+        if (!loaded.current) {
+          loaded.current = true;
+          setSnap(result.total >= celebrationAt);
+        }
         setOffline(false);
       } catch {
         if (active) setOffline(true);
@@ -89,6 +94,10 @@ export default function Page() {
   }, [page, mine]);
 
   useEffect(() => {
+    alreadyHung(visitorId()).then(setHung).catch(() => {});
+  }, [mine]);
+
+  useEffect(() => {
     if (!notice) return;
     const timer = setTimeout(() => setNotice(""), 2800);
     return () => clearTimeout(timer);
@@ -96,10 +105,10 @@ export default function Page() {
 
   const { shape, color } = draft;
   const view = useMemo(() => {
-    if (!preview) return { items: tree.items, preview, festive, focusId: step === "success" ? mine : undefined };
+    if (!preview) return { items: tree.items, preview, festive, names: names && !solo, snap, focusId: step === "success" ? mine : undefined };
     const sample = { ...emptyDraft, id: tree.total + 1, createdAt: 0, shape, color };
-    return { items: [sample, ...tree.items.slice(0, capacity - 1)], preview, festive, focusId: sample.id };
-  }, [tree, shape, color, preview, step, mine, festive]);
+    return { items: [sample, ...tree.items.slice(0, capacity - 1)], preview, festive, names: false, snap, focusId: sample.id };
+  }, [tree, shape, color, preview, step, mine, festive, names, solo, snap]);
 
   function go(next: Step) {
     setStep(next);
@@ -113,10 +122,11 @@ export default function Page() {
   async function submit(e: FormEvent) {
     e.preventDefault();
     const data = parseDraft(draft);
-    if (!data || saving) return;
+    if (!data || saving || hung) return;
     setSaving(true);
     try {
-      const item = await addOrnament(data);
+      const item = await addOrnament(data, visitorId());
+      setHung(true);
       setTree(prev => ({ total: item.id, items: [item, ...prev.items.filter(i => i.id !== item.id)].slice(0, capacity) }));
       setMine(item.id);
       setDraft(emptyDraft);
@@ -141,7 +151,7 @@ export default function Page() {
   }
 
   return (
-    <main className={`page ${step} ${preview ? "editor" : ""} ${festive ? "festive" : ""}`}>
+    <main className={`page ${step} ${preview ? "editor" : ""} ${festive ? "festive" : ""} ${solo ? "solo" : ""}`}>
       <Winter festive={festive} />
       {festive && <p className="cheer" role="status">장식 50개가 모였어요!</p>}
       <header>
@@ -164,9 +174,9 @@ export default function Page() {
             <p className="description">닉네임과 메모를 담은 장식을 달고<br/>서로의 따뜻한 마음을 만나 보세요.</p>
           </>}
           {step === "home" && <>
-            <span className="badge"><Heart size={15} fill="currentColor" />장식 {tree.total.toLocaleString("ko-KR")}개</span>
+            <span className="badge"><Heart size={15} fill="currentColor" />{Math.min(tree.total, celebrationAt)} / {celebrationAt}</span>
             <h1>모두가 함께 꾸미는<br/><em>크리스마스 트리예요</em></h1>
-            <p className="description">장식을 눌러 친구들이 남긴<br className="desktop-break"/> 따뜻한 메모를 읽어 보세요.</p>
+            <p className="description">함께 장식 {celebrationAt}개를 달면<br className="desktop-break"/> 트리 불빛이 켜져요.</p>
           </>}
           {step === "success" && <>
             <span className="badge"><CircleCheck size={17}/>등록 완료</span>
@@ -194,11 +204,15 @@ export default function Page() {
         <div className="actions">
           {step === "intro" && <button className="primary" onClick={() => go("home")}>트리 보러 가기 <ArrowRight /></button>}
           {step === "home" && <div className="home-actions">
-            <button className="primary" onClick={begin}><Plus /> 내 장식 달기</button>
-            {tree.total < celebrationAt &&
-              <button className="preview-show" onClick={() => setPreviewShow(!showing)}>
-                {showing ? "미리보기 끄기" : "50개 연출 미리보기"}
-              </button>}
+            {hung
+              ? <p className="hung" role="status">이 브라우저에서는 장식을 하나만 달 수 있어요. 트리는 계속 둘러볼 수 있어요.</p>
+              : <button className="primary" onClick={begin}><Plus /> 내 장식 달기</button>}
+            <div className="view-modes">
+              <button className="secondary" aria-pressed={names} onClick={() => setNames(!names)}>
+                {names ? "닉네임 숨기기" : "닉네임 함께 보기"}
+              </button>
+              <button className="secondary" onClick={() => setSolo(true)}>트리만 보기</button>
+            </div>
           </div>}
           {step === "success" && <div className="flex gap-3">
             <button className="secondary" onClick={() => go("home")}>트리 둘러보기</button>
@@ -245,7 +259,8 @@ export default function Page() {
             </form>}
         </div>
       </section>
-      {opened && <Note item={opened} close={() => setOpened(undefined)} start={begin}/>}
+      {solo && <button className="solo-back" onClick={() => setSolo(false)}>돌아가기</button>}
+      {opened && <Note item={opened} hung={hung} close={() => setOpened(undefined)} start={begin}/>}
       {(notice || offline) && <div className="toast" role="status">{notice || "트리에 다시 연결하고 있어요."}</div>}
     </main>
   );
