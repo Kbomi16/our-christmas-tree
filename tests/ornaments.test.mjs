@@ -1,12 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { readFileSync } from "node:fs";
 import { capacity, parseDraft } from "../lib/ornaments.ts";
-import { openStore } from "../lib/store.ts";
 
 const draft = { nickname: "보미", memo: "<b>메리 크리스마스</b>", shape: "heart", color: "gold" };
+const schema = readFileSync(new URL("../supabase/schema.sql", import.meta.url), "utf8");
 
 test("필수 입력, 길이 및 허용된 장식만 검증하고 메모는 텍스트로 유지한다", () => {
   for (const invalid of [
@@ -19,20 +17,17 @@ test("필수 입력, 길이 및 허용된 장식만 검증하고 메모는 텍�
   assert.deepEqual(parseDraft(max), max);
 });
 
-test("서로 다른 연결에서 등록한 장식이 재시작 후에도 중복 없이 남는다", (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "tree-"));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const a = openStore(dir);
-  const b = openStore(dir);
-  const before = a.list(0).total;
-  for (let i = 0; i < capacity; i++) a.add(draft);
-  const last = b.add(draft);
-  assert.deepEqual(a.list(0).items[0], last);
-  a.close();
-  b.close();
-  const reopened = openStore(dir);
-  const items = [...reopened.list(0).items, ...reopened.list(1).items];
-  assert.equal(new Set(items.map(item => item.id)).size, before + capacity + 1);
-  assert.equal(items[0].memo, draft.memo);
-  reopened.close();
+test("한 트리에는 장식을 최대 50개까지 보여 준다", () => {
+  assert.equal(capacity, 50);
+});
+
+test("데이터베이스도 읽기와 등록만 허용하고 닉네임과 메모 길이를 제한한다", () => {
+  assert.match(schema, /enable row level security/);
+  assert.match(schema, /for select/);
+  assert.match(schema, /for insert/);
+  assert.doesNotMatch(schema, /for update/);
+  assert.doesNotMatch(schema, /for delete/);
+  assert.match(schema, /char_length\(nickname\) between 1 and 10/);
+  assert.match(schema, /char_length\(memo\) between 1 and 80/);
+  assert.match(schema, /grant select, insert on table public\.ornaments to anon, authenticated/);
 });

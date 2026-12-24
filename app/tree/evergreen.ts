@@ -22,6 +22,7 @@ const slots = [
   [1,-112],[3,-50],[0,95],[2,103],[1,-31],[3,91],
   [2,200],[3,176],[1,111],[3,18],[2,-42],[3,-92],
   [0,-153],[1,16],[3,110],[2,36],[1,-80],[3,210],
+  [1,125],[3,-125],
 ];
 
 export function placement(id: number) {
@@ -33,6 +34,12 @@ export function placement(id: number) {
   const radius = tier.r - 0.095 - offset * 0.48;
   const position = new T.Vector3(Math.sin(angle) * radius, tier.y + 0.53 + offset, Math.cos(angle) * radius);
   return { position, angle };
+}
+
+export function spot(item: { id: number; position?: { x: number; y: number; z: number } }) {
+  if (!item.position) return placement(item.id);
+  const position = new T.Vector3(item.position.x, item.position.y, item.position.z);
+  return { position, angle: Math.atan2(position.x, position.z) };
 }
 
 function scallop(level: number, angle: number) {
