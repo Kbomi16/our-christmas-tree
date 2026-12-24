@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import Image from "next/image";
 import {
   ArrowRight, Check, ChevronLeft, ChevronRight, CircleCheck, Heart, Plus,
-  Rotate3D, Share2, X,
+  Rotate3D, Share2, Users, X,
 } from "lucide-react";
 import {
   capacity, celebrationAt, colors, limits, parseDraft, shapes, type Color,
@@ -76,6 +76,7 @@ export default function Page() {
   const [editing, setEditing] = useState(false);
   const [names, setNames] = useState(false);
   const [solo, setSolo] = useState(false);
+  const [people, setPeople] = useState(false);
   const [snap, setSnap] = useState(false);
   const loaded = useRef(false);
   const preview = step === "choose" || step === "write";
@@ -85,10 +86,11 @@ export default function Page() {
     let active = true;
     async function refresh() {
       try {
-        const [result, recent] = await Promise.all([listOrnaments(page), listFeed(feedLimit)]);
+        const result = await listOrnaments(page);
+        const recent = people ? await listFeed(feedLimit) : null;
         if (!active) return;
         setTree(result);
-        setFeed(recent.items);
+        if (recent) setFeed(recent.items);
         if (!loaded.current) {
           loaded.current = true;
           setSnap(result.total >= celebrationAt);
@@ -104,7 +106,7 @@ export default function Page() {
       active = false;
       stop();
     };
-  }, [page, mine, feedLimit]);
+  }, [page, mine, feedLimit, people]);
 
   useEffect(() => {
     loadMine(visitorId()).then(state => {
@@ -121,6 +123,23 @@ export default function Page() {
     const timer = setTimeout(() => setNotice(""), 2800);
     return () => clearTimeout(timer);
   }, [notice]);
+
+  useEffect(() => {
+    if (!people) return;
+    const previousBody = document.body.style.overflow;
+    const previousHtml = document.documentElement.style.overflow;
+    document.body.style.overflow = "hidden";
+    document.documentElement.style.overflow = "hidden";
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape" && !document.querySelector("dialog[open]")) setPeople(false);
+    }
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.body.style.overflow = previousBody;
+      document.documentElement.style.overflow = previousHtml;
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [people]);
 
   const { shape, color } = draft;
   const view = useMemo(() => {
@@ -209,6 +228,10 @@ export default function Page() {
         {preview && <div className="steps" aria-hidden><i/><i/></div>}
         <div className="flex gap-2.5">
           <Music />
+          {!preview && step === "home" && !solo &&
+            <button className="people-btn" type="button" onClick={() => setPeople(true)}>
+              <Users /> 남긴 사람들
+            </button>}
           {!preview && <button className="round" aria-label="트리 공유하기" onClick={share}><Share2 /></button>}
         </div>
       </header>
@@ -319,29 +342,37 @@ export default function Page() {
             </form>}
         </div>
       </section>
-      {step === "home" && !solo &&
-        <section className="feed">
-          <h2>남긴 사람들</h2>
-          {feed.length === 0
-            ? <p className="feed-empty">아직 남겨진 장식이 없어요. 첫 장식을 달아 트리를 채워 주세요.</p>
-            : <ol>
-              {feed.map(item => (
-                <li key={item.id}>
-                  <button type="button" onClick={() => setOpened(item)}>
-                    <OrnamentIcon {...item} />
-                    <span>
-                      <strong>{item.nickname}</strong>
-                      <em>{colors[item.color].name} {shapes[item.shape]}</em>
-                      <span className="feed-memo">{item.memo}</span>
-                      <time dateTime={new Date(item.createdAt).toISOString()}>{formatDate.format(item.createdAt)} (KST)</time>
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ol>}
-          {feed.length < tree.total &&
-            <button className="secondary" type="button" onClick={() => setFeedLimit(limit => limit + feedStep)}>더 보기</button>}
-        </section>}
+      {people &&
+        <div className="drawer-root">
+          <button className="drawer-backdrop" type="button" aria-label="남긴 사람들 닫기" onClick={() => setPeople(false)} />
+          <aside className="drawer" role="dialog" aria-modal="true" aria-labelledby="people-title">
+            <div className="drawer-head">
+              <h2 id="people-title">남긴 사람들</h2>
+              <button className="round" type="button" aria-label="남긴 사람들 닫기" onClick={() => setPeople(false)}><X /></button>
+            </div>
+            <div className="drawer-body">
+              {feed.length === 0
+                ? <p className="feed-empty">아직 남겨진 장식이 없어요. 첫 장식을 달아 트리를 채워 주세요.</p>
+                : <ol className="feed-list">
+                  {feed.map(item => (
+                    <li key={item.id}>
+                      <button type="button" onClick={() => setOpened(item)}>
+                        <OrnamentIcon {...item} />
+                        <span>
+                          <strong>{item.nickname}</strong>
+                          <em>{colors[item.color].name} {shapes[item.shape]}</em>
+                          <span className="feed-memo">{item.memo}</span>
+                          <time dateTime={new Date(item.createdAt).toISOString()}>{formatDate.format(item.createdAt)} (KST)</time>
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ol>}
+              {feed.length < tree.total &&
+                <button className="secondary" type="button" onClick={() => setFeedLimit(limit => limit + feedStep)}>더 보기</button>}
+            </div>
+          </aside>
+        </div>}
       {solo && <button className="solo-back" onClick={() => setSolo(false)}>돌아가기</button>}
       {opened && <Note item={opened} hung={hung} mine={editable && opened.id === mine}
         close={() => setOpened(undefined)} start={begin} edit={() => beginEdit(opened)}/>}
