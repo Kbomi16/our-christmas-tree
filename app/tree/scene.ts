@@ -8,6 +8,8 @@ export type TreeView = {
   focusId?: number;
   preview: boolean;
   festive?: boolean;
+  names?: boolean;
+  snap?: boolean;
 };
 
 function disposeMesh(mesh: T.Mesh | T.Points) {
@@ -16,7 +18,9 @@ function disposeMesh(mesh: T.Mesh | T.Points) {
   materials.forEach(material => material.dispose());
 }
 
-export function createScene(canvas: HTMLCanvasElement, marker: HTMLElement, poster: HTMLElement, onOpen: (id: number) => void) {
+export function createScene(
+  canvas: HTMLCanvasElement, marker: HTMLElement, poster: HTMLElement, labels: HTMLElement, onOpen: (id: number) => void,
+) {
   const context = canvas.getContext("webgl2", { antialias: true, alpha: true });
   const renderer = context && new T.WebGLRenderer({ canvas, context, alpha: true });
   const scene = new T.Scene();
@@ -33,7 +37,8 @@ export function createScene(canvas: HTMLCanvasElement, marker: HTMLElement, post
 
   let groupKey = "";
   let decorations: T.Mesh | undefined, sample: T.Mesh | undefined;
-  let spots: { id: number; position: T.Vector3 }[] = [];
+  let spots: { id: number; nickname: string; position: T.Vector3 }[] = [];
+  let showNames = false;
   let focused: number | undefined;
   let isPreview = false;
   let width = 1, height = 1, span = 7;
@@ -80,6 +85,39 @@ export function createScene(canvas: HTMLCanvasElement, marker: HTMLElement, post
     return id;
   }
 
+  function placeLabels() {
+    labels.replaceChildren();
+    labels.hidden = !showNames;
+    if (!showNames) return;
+    const placed: { x: number; y: number; w: number; h: number }[] = [];
+    const visible = spots.flatMap(item => {
+      const point = project(item.position);
+      return point ? [{ ...item, ...point }] : [];
+    }).sort((a, b) => a.y - b.y);
+    for (const item of visible) {
+      const tag = document.createElement("span");
+      tag.className = "nick";
+      tag.textContent = item.nickname;
+      labels.append(tag);
+      const w = tag.offsetWidth;
+      const h = tag.offsetHeight;
+      const x = item.x;
+      let y = item.y - 16;
+      let step = 0;
+      const hits = () => placed.some(box => Math.abs(box.x - x) < (box.w + w) / 2 + 4 && Math.abs(box.y - y) < (box.h + h) / 2 + 3);
+      while (hits() && step < 5) {
+        y -= h + 3;
+        step += 1;
+      }
+      if (hits() || y < 8 || x < 8 || x > width - 8) {
+        tag.remove();
+        continue;
+      }
+      tag.style.transform = `translate(${x}px, ${y}px) translate(-50%, -100%)`;
+      placed.push({ x, y, w, h });
+    }
+  }
+
   // Without WebGL, project the same interactive points onto a still of the bare model.
   function projectPoster() {
     camera.updateMatrixWorld();
@@ -124,8 +162,10 @@ export function createScene(canvas: HTMLCanvasElement, marker: HTMLElement, post
       if (renderer && model) {
         model.glow.material.uniforms.time.value = reduceMotion ? 0 : time / 1000;
         model.glow.material.uniforms.scale.value = (0.56 + glow * 0.28) * zoom * canvas.height / span;
+        model.setLights(glow);
         renderer.render(scene, camera);
       } else projectPoster();
+      placeLabels();
       const focus = spots.find(s => s.id === focused);
       const p = focus && project(focus.position);
       marker.hidden = !p;
@@ -156,6 +196,8 @@ export function createScene(canvas: HTMLCanvasElement, marker: HTMLElement, post
   }
   function update(view: TreeView) {
     targetGlow = view.festive ? 1 : 0;
+    if (view.snap) glow = targetGlow;
+    showNames = Boolean(view.names) && !view.preview;
     const items = view.preview ? view.items.slice(1) : view.items;
     const nextKey = items.map(item => item.id).join(",");
     if (renderer && nextKey !== groupKey) {
@@ -172,7 +214,7 @@ export function createScene(canvas: HTMLCanvasElement, marker: HTMLElement, post
     }
     sample = renderer && view.preview ? decorate([view.items[0]]) : undefined;
     if (spots[0]?.id !== view.items[0]?.id || spots.length !== view.items.length) {
-      spots = view.items.map(item => ({ id: item.id, position: spot(item).position }));
+      spots = view.items.map(item => ({ id: item.id, nickname: item.nickname, position: spot(item).position }));
       model?.shadeLeaves(spots.map(spot => spot.position));
     }
     if (view.preview || view.focusId !== focused || view.preview !== isPreview) {

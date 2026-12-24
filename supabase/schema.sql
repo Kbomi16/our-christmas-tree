@@ -12,6 +12,7 @@ create table if not exists public.ornaments (
   pos_y double precision not null,
   pos_z double precision not null,
   created_at timestamptz not null default now(),
+  visitor_id uuid,
   constraint ornaments_shape_check check (shape in ('ball', 'heart', 'star', 'gift', 'bell', 'cane')),
   constraint ornaments_color_check check (color in ('red', 'gold', 'mint', 'pink', 'blue')),
   constraint ornaments_nickname_check check (
@@ -26,6 +27,10 @@ create table if not exists public.ornaments (
 
 create index if not exists ornaments_created_at_id_idx
   on public.ornaments (created_at desc, id desc);
+
+create unique index if not exists ornaments_visitor_id_key
+  on public.ornaments (visitor_id)
+  where visitor_id is not null;
 
 create or replace function public.ornament_slot(slot_index integer)
 returns table (level integer, degrees double precision)
@@ -97,7 +102,9 @@ alter table public.ornaments enable row level security;
 alter table public.ornaments force row level security;
 
 revoke all on table public.ornaments from public, anon, authenticated;
-grant select, insert on table public.ornaments to anon, authenticated;
+grant insert on table public.ornaments to anon, authenticated;
+grant select (id, shape, color, nickname, memo, pos_x, pos_y, pos_z, created_at)
+  on table public.ornaments to anon, authenticated;
 grant usage, select on sequence public.ornaments_id_seq to anon, authenticated;
 
 drop policy if exists "누구나 장식을 읽을 수 있다" on public.ornaments;
@@ -113,13 +120,29 @@ create policy "누구나 장식을 등록할 수 있다"
   for insert
   to anon, authenticated
   with check (
-    shape in ('ball', 'heart', 'star', 'gift', 'bell', 'cane')
+    visitor_id is not null
+    and shape in ('ball', 'heart', 'star', 'gift', 'bell', 'cane')
     and color in ('red', 'gold', 'mint', 'pink', 'blue')
     and nickname = btrim(nickname)
     and char_length(nickname) between 1 and 10
     and memo = btrim(memo)
     and char_length(memo) between 1 and 80
   );
+
+create or replace function public.already_hung(visitor uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1 from public.ornaments where visitor_id = visitor
+  );
+$$;
+
+revoke all on function public.already_hung(uuid) from public;
+grant execute on function public.already_hung(uuid) to anon, authenticated;
 
 do $$
 begin
@@ -135,8 +158,8 @@ begin
 end;
 $$;
 
-insert into public.ornaments (shape, color, nickname, memo)
-select seed.shape, seed.color, seed.nickname, seed.memo
+insert into public.ornaments (shape, color, nickname, memo, visitor_id)
+select seed.shape, seed.color, seed.nickname, seed.memo, gen_random_uuid()
 from (
   values
     ('ball', 'red', '루돌프', '오늘 밤엔 창밖을 살짝 봐 줘. 반짝이는 내 코가 보일지도 몰라!'),

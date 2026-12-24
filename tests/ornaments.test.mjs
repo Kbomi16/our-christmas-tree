@@ -29,5 +29,14 @@ test("데이터베이스도 읽기와 등록만 허용하고 닉네임과 메모
   assert.doesNotMatch(schema, /for delete/);
   assert.match(schema, /char_length\(nickname\) between 1 and 10/);
   assert.match(schema, /char_length\(memo\) between 1 and 80/);
-  assert.match(schema, /grant select, insert on table public\.ornaments to anon, authenticated/);
+  assert.match(schema, /grant insert on table public\.ornaments to anon, authenticated/);
+  assert.match(schema, /grant select \(id, shape, color, nickname, memo, pos_x, pos_y, pos_z, created_at\)/);
+  assert.match(schema, /visitor_id/);
+  assert.match(schema, /ornaments_visitor_id_key/);
+  assert.doesNotMatch(schema, /grant select, insert on table public\.ornaments/);
+});
+
+test("관리자 비밀번호는 예시 파일에 값 없이 이름만 적는다", () => {
+  const example = readFileSync(new URL("../.env.example", import.meta.url), "utf8");
+  assert.match(example, /^ADMIN_PASSWORD=$/m);
 });
