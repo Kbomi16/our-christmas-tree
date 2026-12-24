@@ -34,6 +34,8 @@ test("데이터베이스도 읽기와 등록만 허용하고 닉네임과 메모
   assert.match(schema, /visitor_id/);
   assert.match(schema, /ornaments_visitor_id_key/);
   assert.doesNotMatch(schema, /grant select, insert on table public\.ornaments/);
+  assert.doesNotMatch(schema, /insert into public\.ornaments/);
+  assert.doesNotMatch(schema, /루돌프/);
 });
 
 test("관리자 비밀번호는 예시 파일에 값 없이 이름만 적는다", () => {

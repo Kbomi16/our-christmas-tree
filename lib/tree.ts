@@ -25,15 +25,24 @@ function toOrnament(row: OrnamentRow): Ornament {
   };
 }
 
+const columns = "id, shape, color, nickname, memo, pos_x, pos_y, pos_z, created_at";
+
 export async function listOrnaments(page: number): Promise<TreePage> {
+  return listRange(page * capacity, capacity);
+}
+
+export async function listFeed(limit: number): Promise<TreePage> {
+  return listRange(0, limit);
+}
+
+async function listRange(from: number, size: number): Promise<TreePage> {
   const client = treeClient();
   if (!client) throw new Error("supabase");
-  const from = page * capacity;
   const { data, error, count } = await client
     .from("ornaments")
-    .select("id, shape, color, nickname, memo, pos_x, pos_y, pos_z, created_at", { count: "exact" })
+    .select(columns, { count: "exact" })
     .order("id", { ascending: false })
-    .range(from, from + capacity - 1);
+    .range(from, from + size - 1);
   if (error || !data) throw error ?? new Error("supabase");
   return { items: (data as OrnamentRow[]).map(toOrnament), total: count ?? data.length };
 }
@@ -58,7 +67,7 @@ export async function addOrnament(draft: Draft, visitor: string): Promise<Orname
       memo: draft.memo,
       visitor_id: visitor,
     })
-    .select("id, shape, color, nickname, memo, pos_x, pos_y, pos_z, created_at")
+    .select(columns)
     .single();
   if (error || !data) throw error ?? new Error("supabase");
   return toOrnament(data as OrnamentRow);
