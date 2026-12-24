@@ -23,9 +23,14 @@ pnpm dev
 
 ## 공동 저장
 
-`GET /api/ornaments?page=0`과 `POST /api/ornaments`가 `lib/store.ts`의 SQLite 저장소를 사용합니다. 처음 실행할 때 예시 장식 24개를 넣습니다. 다른 사용자의 등록 내용은 5초 간격으로 갱신합니다. 트리가 복잡해지지 않도록 최근 48개부터 표시하며, 트리 홈의 화살표로 이전 장식도 볼 수 있습니다.
+장식은 Supabase의 `public.ornaments` 테이블에 저장합니다. 닉네임, 메모, 장식 모양과 색, 트리 위의 위치, 등록 시각을 남깁니다. 로그인은 없고, 누구나 읽고 등록할 수 있습니다. 수정과 삭제는 RLS와 권한으로 막습니다. 닉네임은 10자, 메모는 80자까지이며 앱과 데이터베이스가 같이 검사합니다.
 
-기본 파일은 `.data/tree.sqlite`입니다. `TREE_DATA_DIR`로 저장 디렉터리를 바꿀 수 있습니다. 같은 서버에 접속한 브라우저가 데이터를 공유하며, 재시작 후에도 유지하려면 **쓰기가 가능한 영구 디스크**가 필요합니다. 파일시스템이 임시이거나 여러 서버가 독립적으로 실행되는 환경에서는 `lib/store.ts`의 `list`와 `add`를 공용 데이터베이스에 연결하세요.
+브라우저에는 `NEXT_PUBLIC_SUPABASE_URL`과 `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`만 둡니다. secret 키와 service role 키는 클라이언트에 넣지 않습니다.
+
+1. Supabase SQL Editor에서 [`supabase/schema.sql`](supabase/schema.sql)을 실행합니다.
+2. [`.env.example`](.env.example)을 복사해 `.env.local`을 만들고 프로젝트 URL과 publishable 키를 넣습니다.
+
+처음 실행하면 예시 장식 24개가 들어갑니다. 새 장식은 Realtime 구독으로 다른 화면에도 바로 보이고, 화면을 떠나면 구독을 해제합니다. 한 트리에는 최근 장식 50개까지 보이며, 트리 홈의 화살표로 이전 장식도 볼 수 있습니다.
 
 ## 검증 및 프로덕션 실행
 

@@ -10,6 +10,7 @@ import {
   capacity, celebrationAt, colors, limits, parseDraft, shapes, type Color,
   type Draft, type Ornament, type Shape, type TreePage,
 } from "../lib/ornaments";
+import { addOrnament, listOrnaments, watchOrnaments } from "../lib/tree";
 import Music from "./Music";
 import OrnamentIcon from "./OrnamentIcon";
 import Tree from "./tree/Tree";
@@ -68,27 +69,22 @@ export default function Page() {
   const festive = showing || tree.total >= celebrationAt;
 
   useEffect(() => {
-    const controller = new AbortController();
-    const signal = controller.signal;
-    let timer: ReturnType<typeof setTimeout>;
+    let active = true;
     async function refresh() {
       try {
-        const response = await fetch(`/api/ornaments?page=${page}`, { signal });
-        if (!response.ok) throw new Error();
-        const result: TreePage = await response.json();
-        if (signal.aborted) return;
+        const result = await listOrnaments(page);
+        if (!active) return;
         setTree(prev => prev.total === result.total && prev.items[0]?.id === result.items[0]?.id ? prev : result);
         setOffline(false);
       } catch {
-        if (!signal.aborted) setOffline(true);
-      } finally {
-        if (!signal.aborted) timer = setTimeout(refresh, 5000);
+        if (active) setOffline(true);
       }
     }
     refresh();
+    const stop = watchOrnaments(() => { void refresh(); });
     return () => {
-      clearTimeout(timer);
-      controller.abort();
+      active = false;
+      stop();
     };
   }, [page, mine]);
 
@@ -120,11 +116,7 @@ export default function Page() {
     if (!data || saving) return;
     setSaving(true);
     try {
-      const result = await fetch("/api/ornaments", {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data),
-      });
-      if (!result.ok) throw new Error();
-      const item: Ornament = await result.json();
+      const item = await addOrnament(data);
       setTree(prev => ({ total: item.id, items: [item, ...prev.items.filter(i => i.id !== item.id)].slice(0, capacity) }));
       setMine(item.id);
       setDraft(emptyDraft);

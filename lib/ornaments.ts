@@ -19,11 +19,12 @@ export type Shape = keyof typeof shapes;
 export type Color = keyof typeof colors;
 export type Decoration = { shape: Shape; color: Color };
 export type Draft = Decoration & { nickname: string; memo: string };
-export type Ornament = Draft & { id: number; createdAt: number };
+export type Position = { x: number; y: number; z: number };
+export type Ornament = Draft & { id: number; createdAt: number; position?: Position };
 export type TreePage = { items: Ornament[]; total: number };
 
 export const limits = { nickname: 10, memo: 80 };
-export const capacity = 48;
+export const capacity = 50;
 export const celebrationAt = 50;
 
 export function parseDraft(input: unknown): Draft | null {

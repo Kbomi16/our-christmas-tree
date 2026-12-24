@@ -1,6 +1,6 @@
 import * as T from "three";
 import type { Ornament } from "../../lib/ornaments";
-import { evergreen, placement } from "./evergreen";
+import { evergreen, spot } from "./evergreen";
 import { bake, ornament } from "./models";
 
 export type TreeView = {
@@ -143,7 +143,7 @@ export function createScene(canvas: HTMLCanvasElement, marker: HTMLElement, post
   function decorate(items: Ornament[]) {
     const group = new T.Group();
     for (const item of items) {
-      const { angle, position } = placement(item.id);
+      const { angle, position } = spot(item);
       const model = ornament(item);
       model.position.copy(position);
       model.rotation.y += angle - 0.23 * Math.sin(2 * angle);
@@ -172,13 +172,14 @@ export function createScene(canvas: HTMLCanvasElement, marker: HTMLElement, post
     }
     sample = renderer && view.preview ? decorate([view.items[0]]) : undefined;
     if (spots[0]?.id !== view.items[0]?.id || spots.length !== view.items.length) {
-      spots = view.items.map(({ id }) => ({ id, position: placement(id).position }));
+      spots = view.items.map(item => ({ id: item.id, position: spot(item).position }));
       model?.shadeLeaves(spots.map(spot => spot.position));
     }
     if (view.preview || view.focusId !== focused || view.preview !== isPreview) {
       focused = view.focusId;
       isPreview = view.preview;
-      const focus = focused && placement(focused);
+      const focusedItem = view.items.find(item => item.id === focused);
+      const focus = focusedItem && spot(focusedItem);
       if (focus) {
         const delta = -focus.angle - angle;
         targetAngle = angle + Math.atan2(Math.sin(delta), Math.cos(delta));
