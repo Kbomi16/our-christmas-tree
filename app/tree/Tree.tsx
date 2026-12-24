@@ -1,11 +1,15 @@
 "use client";
 
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { forwardRef, useEffect, useEffectEvent, useImperativeHandle, useRef, useState } from "react";
 import type { createScene, TreeView } from "./scene";
 import { shapes } from "../../lib/ornaments";
 import OrnamentIcon from "../OrnamentIcon";
 
-export default function Tree({ view, onOpen }: { view: TreeView; onOpen: (id: number) => void }) {
+export type TreeHandle = {
+  capture: () => HTMLCanvasElement | null;
+};
+
+const Tree = forwardRef<TreeHandle, { view: TreeView; onOpen: (id: number) => void }>(function Tree({ view, onOpen }, ref) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const marker = useRef<HTMLDivElement>(null);
   const poster = useRef<HTMLDivElement>(null);
@@ -13,6 +17,10 @@ export default function Tree({ view, onOpen }: { view: TreeView; onOpen: (id: nu
   const scene = useRef<ReturnType<typeof createScene> | null>(null);
   const [status, setStatus] = useState<"loading" | "ready" | "poster" | "fallback">("loading");
   const select = useEffectEvent(onOpen);
+
+  useImperativeHandle(ref, () => ({
+    capture: () => scene.current?.capture() ?? canvas.current,
+  }));
 
   useEffect(() => {
     let cancelled = false;
@@ -54,4 +62,6 @@ export default function Tree({ view, onOpen }: { view: TreeView; onOpen: (id: nu
       )}
     </div>
   );
-}
+});
+
+export default Tree;
