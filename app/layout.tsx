@@ -22,5 +22,14 @@ export const metadata: Metadata = {
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  return <html lang="ko"><body>{children}</body></html>;
+  return (
+    <html lang="ko">
+      <body>
+        {children}
+        <footer className="site-footer">
+          <a href="https://linktr.ee/kbomi16" target="_blank" rel="noopener noreferrer">linktr.ee/kbomi16</a>
+        </footer>
+      </body>
+    </html>
+  );
 }

@@ -1,6 +1,7 @@
 -- 우크트
 -- Supabase SQL Editor에서 실행합니다.
--- 로그인은 없고, anon 역할이 읽기와 등록만 할 수 있습니다.
+-- 로그인은 없고, anon 역할은 삭제되지 않은 장식만 읽을 수 있습니다.
+-- 등록, 수정, 삭제는 서버가 비밀 키로 처리합니다.
 
 create table if not exists public.ornaments (
   id bigint generated always as identity primary key,
@@ -13,6 +14,9 @@ create table if not exists public.ornaments (
   pos_z double precision not null,
   created_at timestamptz not null default now(),
   visitor_id uuid,
+  browser_key uuid,
+  edit_secret_hash text,
+  deleted_at timestamptz,
   constraint ornaments_shape_check check (shape in ('ball', 'heart', 'star', 'gift', 'bell', 'cane')),
   constraint ornaments_color_check check (color in ('red', 'gold', 'mint', 'pink', 'blue')),
   constraint ornaments_nickname_check check (
@@ -31,6 +35,14 @@ create index if not exists ornaments_created_at_id_idx
 create unique index if not exists ornaments_visitor_id_key
   on public.ornaments (visitor_id)
   where visitor_id is not null;
+
+create unique index if not exists ornaments_edit_secret_hash_key
+  on public.ornaments (edit_secret_hash)
+  where edit_secret_hash is not null;
+
+create unique index if not exists ornaments_browser_key_key
+  on public.ornaments (browser_key)
+  where browser_key is not null;
 
 create or replace function public.ornament_slot(slot_index integer)
 returns table (level integer, degrees double precision)
@@ -98,36 +110,50 @@ before insert on public.ornaments
 for each row
 execute function public.assign_ornament_place();
 
+create or replace function public.keep_ornament_identity()
+returns trigger
+language plpgsql
+set search_path = public
+as $$
+begin
+  new.id := old.id;
+  new.created_at := old.created_at;
+  new.pos_x := old.pos_x;
+  new.pos_y := old.pos_y;
+  new.pos_z := old.pos_z;
+  new.visitor_id := old.visitor_id;
+  if old.browser_key is not null then
+    new.browser_key := old.browser_key;
+  end if;
+  new.nickname := btrim(new.nickname);
+  new.memo := btrim(new.memo);
+  return new;
+end;
+$$;
+
+drop trigger if exists ornaments_keep_identity on public.ornaments;
+create trigger ornaments_keep_identity
+before update on public.ornaments
+for each row
+execute function public.keep_ornament_identity();
+
 alter table public.ornaments enable row level security;
 alter table public.ornaments force row level security;
 
 revoke all on table public.ornaments from public, anon, authenticated;
-grant insert on table public.ornaments to anon, authenticated;
 grant select (id, shape, color, nickname, memo, pos_x, pos_y, pos_z, created_at)
   on table public.ornaments to anon, authenticated;
-grant usage, select on sequence public.ornaments_id_seq to anon, authenticated;
+grant select, insert, update on table public.ornaments to service_role;
+grant usage, select on sequence public.ornaments_id_seq to service_role;
 
 drop policy if exists "누구나 장식을 읽을 수 있다" on public.ornaments;
 create policy "누구나 장식을 읽을 수 있다"
   on public.ornaments
   for select
   to anon, authenticated
-  using (true);
+  using (deleted_at is null);
 
 drop policy if exists "누구나 장식을 등록할 수 있다" on public.ornaments;
-create policy "누구나 장식을 등록할 수 있다"
-  on public.ornaments
-  for insert
-  to anon, authenticated
-  with check (
-    visitor_id is not null
-    and shape in ('ball', 'heart', 'star', 'gift', 'bell', 'cane')
-    and color in ('red', 'gold', 'mint', 'pink', 'blue')
-    and nickname = btrim(nickname)
-    and char_length(nickname) between 1 and 10
-    and memo = btrim(memo)
-    and char_length(memo) between 1 and 80
-  );
 
 create or replace function public.already_hung(visitor uuid)
 returns boolean
@@ -137,12 +163,12 @@ security definer
 set search_path = public
 as $$
   select exists (
-    select 1 from public.ornaments where visitor_id = visitor
+    select 1 from public.ornaments
+    where visitor_id = visitor or browser_key = visitor
   );
 $$;
 
-revoke all on function public.already_hung(uuid) from public;
-grant execute on function public.already_hung(uuid) to anon, authenticated;
+revoke all on function public.already_hung(uuid) from public, anon, authenticated;
 
 do $$
 begin

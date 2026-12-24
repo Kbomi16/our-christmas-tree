@@ -156,8 +156,33 @@ button:focus-visible, canvas:focus-visible { outline: 3px solid #5784cb; outline
 .admin-list li { background: #fff; border-radius: 18px; padding: 16px; box-shadow: var(--panel); }
 .admin-list span, .admin-list time { display: block; color: var(--muted); font-size: 13px; margin-top: 4px; }
 .admin-list p { margin-top: 8px; white-space: pre-wrap; }
-.admin-preview { position: relative; min-height: 520px; margin-top: 16px; border-radius: 28px; overflow: hidden; }
+.admin-list li.deleted { opacity: .72; background: #f4efe9; }
+.admin-list .admin-flag { color: #a33b32; font-weight: 700; }
+.admin-list .secondary { margin-top: 12px; height: 42px; }
+.admin-preview { position: relative; margin-top: 16px; border-radius: 28px; overflow: hidden; }
 .admin-tree { height: 420px; position: relative; }
+.admin-preview-bar {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  justify-content: flex-start;
+  padding: 0 16px 16px;
+}
+.admin-preview-bar .secondary {
+  width: auto;
+  height: 42px;
+  margin: 0;
+  padding: 0 16px;
+  font-size: 15px;
+}
+.site-footer {
+  padding: 8px 16px 20px;
+  text-align: center;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.site-footer a { color: #9a8b80; text-decoration: none; }
+.site-footer a:hover { text-decoration: underline; }
 .preview-show {
   padding: 0;
   background: none;
@@ -349,6 +374,7 @@ dialog::backdrop { background: #3e322847; backdrop-filter: blur(4px); }
   .hint svg { width: 16px; }
   .actions, .editor .actions { width: 100%; margin-top: 18px; }
   .primary, .secondary { font-size: 17px; height: 56px; border-radius: 16px; width: 100%; gap: 8px; }
+  .admin-preview-bar .secondary { width: auto; height: 42px; font-size: 15px; }
   .forest { bottom: 12%; width: 40%; }
   .drifts { height: 16%; }
   .scene-day { background: radial-gradient(ellipse at 50% 58%, #fffbed 0%, transparent 55%), linear-gradient(#fbf7f2, #faecdd); }
