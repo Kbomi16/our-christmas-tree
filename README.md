@@ -4,11 +4,11 @@
 
 ## 실행
 
-Node.js 22.18 이상(권장: 24)과 npm이 필요합니다.
+Node.js 22.18 이상(권장: 24)과 pnpm이 필요합니다.
 
 ```sh
-npm ci
-npm run dev
+pnpm install
+pnpm dev
 ```
 
 [localhost:3000](http://localhost:3000)에서 열거나 같은 네트워크의 휴대폰에서 개발 서버의 네트워크 주소로 접속하세요.
@@ -29,8 +29,8 @@ npm run dev
 ## 검증 및 프로덕션 실행
 
 ```sh
-npm test
-npm run lint
-npm run build
-npm start
+pnpm test
+pnpm lint
+pnpm build
+pnpm start
 ```
