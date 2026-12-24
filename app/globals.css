@@ -7,6 +7,7 @@
   --muted: #6e7078;
   --panel: 0 8px 32px #8456290b, 0 2px 6px #653c1b08;
 }
+html, body { overflow-x: hidden; max-width: 100%; }
 body {
   font-family: "Pretendard Variable", Pretendard, -apple-system, sans-serif;
   color: var(--ink);
@@ -18,7 +19,9 @@ body {
 button { cursor: pointer; transition: background .18s, transform .18s, box-shadow .18s; }
 button:active:not(:disabled) { transform: scale(.97); }
 button:disabled { opacity: .48; cursor: default; }
-button:focus-visible, canvas:focus-visible { outline: 3px solid #5784cb; outline-offset: 3px; }
+button:focus-visible { outline: 3px solid #5784cb; outline-offset: 3px; }
+canvas:focus { outline: none; }
+canvas.keyboard-focus:focus { outline: 3px solid #5784cb; outline-offset: -4px; }
 .page {
   min-height: 100svh;
   display: flex;
@@ -27,11 +30,12 @@ button:focus-visible, canvas:focus-visible { outline: 3px solid #5784cb; outline
   isolation: isolate;
   overflow: hidden;
 }
-.page.home { overflow: auto; }
+.page.home { overflow: visible; }
 .winter {
   position: absolute;
   z-index: -1;
   inset: 0;
+  overflow: hidden;
   pointer-events: none;
 }
 .scene-day, .scene-night {
@@ -104,19 +108,50 @@ button:focus-visible, canvas:focus-visible { outline: 3px solid #5784cb; outline
   text-overflow: ellipsis;
   box-shadow: 0 2px 8px #3a241822;
 }
-.page.solo header, .page.solo .copy, .page.solo .actions, .page.solo .hint, .page.solo .cheer, .page.solo .pagination, .page.solo .nicks, .page.solo .feed { display: none; }
+.page.solo header, .page.solo .copy, .page.solo .actions, .page.solo .hint, .page.solo .cheer, .page.solo .pagination, .page.solo .nicks { display: none; }
 .share-call { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
 .share-call .description { margin-top: 22px; }
 .share-now { width: fit-content; height: 46px; padding: 0 16px; font-size: 15px; }
-.feed {
-  width: min(88%, 760px);
-  margin: 0 auto 48px;
-  position: relative;
-  z-index: 1;
+.people-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 44px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: #ffffffdc;
+  box-shadow: var(--panel);
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
 }
-.feed h2 { font-size: 22px; font-weight: 800; margin-bottom: 14px; }
-.feed ol { display: grid; gap: 10px; padding: 0; list-style: none; }
-.feed li button {
+.people-btn svg { width: 18px; height: 18px; }
+.page.festive .people-btn { background: #ffffff24; color: #fff8ef; }
+.drawer-root { position: fixed; inset: 0; z-index: 6; }
+.drawer-backdrop { position: absolute; inset: 0; width: 100%; background: #3e322847; backdrop-filter: blur(4px); }
+.drawer {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: min(420px, 100%);
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: #fbf7f2;
+  box-shadow: -16px 0 40px #3e322824;
+}
+.drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 18px 8px;
+}
+.drawer-head h2 { font-size: 22px; font-weight: 800; }
+.drawer-body { flex: 1; overflow: auto; overscroll-behavior: contain; padding: 8px 18px 28px; }
+.feed-list { display: grid; gap: 10px; padding: 0; list-style: none; }
+.feed-list li button {
   width: 100%;
   display: flex;
   gap: 12px;
@@ -127,14 +162,12 @@ button:focus-visible, canvas:focus-visible { outline: 3px solid #5784cb; outline
   padding: 14px;
   box-shadow: var(--panel);
 }
-.feed li svg { width: 44px; height: 44px; flex: none; }
-.feed strong { display: block; font-size: 16px; }
-.feed em, .feed time { display: block; color: var(--muted); font-size: 13px; font-style: normal; margin-top: 2px; }
+.feed-list li svg { width: 44px; height: 44px; flex: none; }
+.feed-list strong { display: block; font-size: 16px; }
+.feed-list em, .feed-list time { display: block; color: var(--muted); font-size: 13px; font-style: normal; margin-top: 2px; }
 .feed-memo { display: block; margin-top: 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .feed-empty { color: var(--muted); }
-.feed .secondary { margin-top: 14px; }
-.page.festive .feed h2, .page.festive .feed-empty, .page.festive .feed em, .page.festive .feed time { color: #f4e2cc; }
-.page.festive .feed li button { background: #ffffff1f; color: #fff8ef; }
+.drawer-body .secondary { margin-top: 14px; width: 100%; height: 48px; }
 .page.solo .stage { width: 100%; height: 100svh; display: block; padding: 0; }
 .page.solo .visual { width: 100%; height: 100svh; margin: 0; }
 .solo-back {
@@ -282,7 +315,6 @@ h1 em { color: var(--green); font-style: normal; }
 }
 .scene { position: absolute; inset: 0; overflow: hidden; border-radius: 32px; }
 .scene canvas { width: 100%; height: 100%; touch-action: none; cursor: grab; }
-.scene canvas:focus-visible { outline-offset: -4px; }
 .marker {
   position: absolute;
   aspect-ratio: 1;
@@ -294,7 +326,7 @@ h1 em { color: var(--green); font-style: normal; }
 }
 .poster { position: absolute; inset: 0; pointer-events: none; background: url("./tree/pine.webp") center / contain no-repeat; }
 .poster svg { position: absolute; height: auto; filter: drop-shadow(1px 3px 2px #45200044); }
-.fallback, .scene .sr-only:focus-within { position: absolute; inset: 12px; overflow: auto; background: #fff; padding: 16px; border-radius: 24px; }
+.fallback { position: absolute; inset: 12px; overflow: hidden; background: #fff; padding: 16px; border-radius: 24px; }
 .fallback button, .scene .sr-only button { display: block; padding: 8px; }
 .hint, .preview-label {
   position: absolute;
@@ -383,7 +415,9 @@ dialog::backdrop { background: #3e322847; backdrop-filter: blur(4px); }
   .share-call { align-items: stretch; }
   .share-call .description { margin-top: 10px; }
   .share-now { width: 100%; }
-  .feed { width: min(100% - 44px, 500px); margin-bottom: 32px; }
+  .people-btn { height: 37px; padding: 0 10px; font-size: 12px; }
+  .drawer { width: min(100% - 48px, 420px); }
+  .drawer-body .secondary { height: 48px; }
   .preview-show { text-align: center; }
   .flake { max-width: 26px; }
   .spark { max-width: 20px; }
