@@ -73,7 +73,7 @@ canvas.keyboard-focus:focus { outline: 3px solid #5784cb; outline-offset: -4px; 
   position: relative;
   z-index: 3;
   width: fit-content;
-  margin: 0 auto 4px;
+  margin: max(16px, env(safe-area-inset-top)) auto 14px;
   padding: 10px 16px;
   border-radius: 999px;
   background: #fff8efe8;
@@ -228,6 +228,13 @@ canvas.keyboard-focus:focus { outline: 3px solid #5784cb; outline-offset: -4px; 
 .page.festive h1 em { color: #ffe08a; }
 .page.festive .brand { color: #fff8ef; }
 .page.festive .round { background: #ffffff24; color: #fff8ef; }
+.page.festive .secondary {
+  background: #fff8ef;
+  color: #3d2c24;
+  box-shadow: 0 4px 14px #120c0866;
+}
+.page.festive .secondary:hover { background: #fff; }
+.page.festive .hung { color: #f4e2cc; }
 .forest { bottom: 7%; width: min(30%, 540px); }
 .forest.left { left: 0; }
 .forest.right { right: 0; transform: scaleX(-1); }
