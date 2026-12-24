@@ -24,6 +24,7 @@ export type TreePage = { items: Ornament[]; total: number };
 
 export const limits = { nickname: 10, memo: 80 };
 export const capacity = 48;
+export const celebrationAt = 50;
 
 export function parseDraft(input: unknown): Draft | null {
   if (!input || typeof input !== "object") return null;
