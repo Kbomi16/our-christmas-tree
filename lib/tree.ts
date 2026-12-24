@@ -1,31 +1,13 @@
 import { capacity, type Draft, type Ornament, type TreePage } from "./ornaments";
+import { publicColumns, toOrnament, type OrnamentRow } from "./ornament-row";
 import { treeClient } from "./supabase";
 
-type OrnamentRow = {
-  id: number;
-  shape: Ornament["shape"];
-  color: Ornament["color"];
-  nickname: string;
-  memo: string;
-  pos_x: number;
-  pos_y: number;
-  pos_z: number;
-  created_at: string;
+export type MineState = {
+  hung: boolean;
+  deleted: boolean;
+  editable: boolean;
+  ornament: Ornament | null;
 };
-
-function toOrnament(row: OrnamentRow): Ornament {
-  return {
-    id: row.id,
-    shape: row.shape,
-    color: row.color,
-    nickname: row.nickname,
-    memo: row.memo,
-    createdAt: Date.parse(row.created_at),
-    position: { x: row.pos_x, y: row.pos_y, z: row.pos_z },
-  };
-}
-
-const columns = "id, shape, color, nickname, memo, pos_x, pos_y, pos_z, created_at";
 
 export async function listOrnaments(page: number): Promise<TreePage> {
   return listRange(page * capacity, capacity);
@@ -40,49 +22,56 @@ async function listRange(from: number, size: number): Promise<TreePage> {
   if (!client) throw new Error("supabase");
   const { data, error, count } = await client
     .from("ornaments")
-    .select(columns, { count: "exact" })
+    .select(publicColumns, { count: "exact" })
     .order("id", { ascending: false })
     .range(from, from + size - 1);
   if (error || !data) throw error ?? new Error("supabase");
   return { items: (data as OrnamentRow[]).map(toOrnament), total: count ?? data.length };
 }
 
-export async function alreadyHung(visitor: string) {
-  const client = treeClient();
-  if (!client) throw new Error("supabase");
-  const { data, error } = await client.rpc("already_hung", { visitor });
-  if (error) throw error;
-  return Boolean(data);
+async function send(path: string, method: string, body: unknown) {
+  const response = await fetch(path, {
+    method,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const payload = await response.json().catch(() => null) as { ornament?: Ornament; error?: string } | null;
+  if (!response.ok || !payload?.ornament) throw new Error(payload?.error || "supabase");
+  return payload.ornament;
+}
+
+export async function loadMine(visitor: string): Promise<MineState> {
+  const response = await fetch("/api/ornaments/mine", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ visitor }),
+  });
+  const payload = await response.json().catch(() => null) as MineState | null;
+  if (!response.ok || !payload) throw new Error("supabase");
+  return payload;
 }
 
 export async function addOrnament(draft: Draft, visitor: string): Promise<Ornament> {
-  const client = treeClient();
-  if (!client) throw new Error("supabase");
-  const { data, error } = await client
-    .from("ornaments")
-    .insert({
-      shape: draft.shape,
-      color: draft.color,
-      nickname: draft.nickname,
-      memo: draft.memo,
-      visitor_id: visitor,
-    })
-    .select(columns)
-    .single();
-  if (error || !data) throw error ?? new Error("supabase");
-  return toOrnament(data as OrnamentRow);
+  return send("/api/ornaments", "POST", { ...draft, visitor });
 }
 
-export function watchOrnaments(onInsert: () => void) {
+export async function updateOrnament(draft: Draft): Promise<Ornament> {
+  return send("/api/ornaments", "PATCH", draft);
+}
+
+export function watchOrnaments(onChange: () => void) {
   const client = treeClient();
   if (!client) return () => {};
   const channel = client
     .channel("ornaments")
-    .on("postgres_changes", { event: "INSERT", schema: "public", table: "ornaments" }, onInsert)
+    .on("postgres_changes", { event: "INSERT", schema: "public", table: "ornaments" }, onChange)
+    .on("postgres_changes", { event: "UPDATE", schema: "public", table: "ornaments" }, onChange)
     .subscribe(status => {
-      if (status === "SUBSCRIBED") onInsert();
+      if (status === "SUBSCRIBED") onChange();
     });
+  const timer = setInterval(onChange, 4000);
   return () => {
+    clearInterval(timer);
     void client.removeChannel(channel);
   };
 }

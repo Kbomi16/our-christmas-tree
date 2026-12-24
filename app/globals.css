@@ -156,6 +156,9 @@ button:focus-visible, canvas:focus-visible { outline: 3px solid #5784cb; outline
 .admin-list li { background: #fff; border-radius: 18px; padding: 16px; box-shadow: var(--panel); }
 .admin-list span, .admin-list time { display: block; color: var(--muted); font-size: 13px; margin-top: 4px; }
 .admin-list p { margin-top: 8px; white-space: pre-wrap; }
+.admin-list li.deleted { opacity: .72; background: #f4efe9; }
+.admin-list .admin-flag { color: #a33b32; font-weight: 700; }
+.admin-list .secondary { margin-top: 12px; height: 42px; }
 .admin-preview { position: relative; min-height: 520px; margin-top: 16px; border-radius: 28px; overflow: hidden; }
 .admin-tree { height: 420px; position: relative; }
 .preview-show {

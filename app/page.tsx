@@ -10,7 +10,7 @@ import {
   capacity, celebrationAt, colors, limits, parseDraft, shapes, type Color,
   type Draft, type Ornament, type Shape, type TreePage,
 } from "../lib/ornaments";
-import { addOrnament, alreadyHung, listFeed, listOrnaments, watchOrnaments } from "../lib/tree";
+import { addOrnament, listFeed, listOrnaments, loadMine, updateOrnament, watchOrnaments } from "../lib/tree";
 import { visitorId } from "../lib/visitor";
 import Music from "./Music";
 import OrnamentIcon from "./OrnamentIcon";
@@ -25,7 +25,11 @@ const formatDate = new Intl.DateTimeFormat("ko-KR", {
   timeZone: "Asia/Seoul", month: "long", day: "numeric", hour: "numeric", minute: "2-digit",
 });
 
-function Note({ item, close, start, hung }: { item: Ornament; close: () => void; start: () => void; hung: boolean }) {
+function Note({
+  item, close, start, edit, hung, mine,
+}: {
+  item: Ornament; close: () => void; start: () => void; edit: () => void; hung: boolean; mine: boolean;
+}) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const el = dialog.current!;
@@ -46,7 +50,8 @@ function Note({ item, close, start, hung }: { item: Ornament; close: () => void;
         </div>
         <p className="memo">{item.memo}</p>
         <div className="text-sm text-stone-500">{formatDate.format(item.createdAt)} (KST)</div>
-        {!hung && <button className="primary" onClick={start}>나도 장식 달기</button>}
+        {mine && <button className="primary" onClick={edit}>내 장식 수정</button>}
+        {!hung && !mine && <button className="primary" onClick={start}>나도 장식 달기</button>}
       </div>
     </dialog>
   );
@@ -61,10 +66,14 @@ export default function Page() {
   const [draft, setDraft] = useState(emptyDraft);
   const [opened, setOpened] = useState<Ornament>();
   const [mine, setMine] = useState<number>();
+  const [mineItem, setMineItem] = useState<Ornament>();
   const [saving, setSaving] = useState(false);
   const [offline, setOffline] = useState(false);
   const [notice, setNotice] = useState("");
   const [hung, setHung] = useState(false);
+  const [editable, setEditable] = useState(false);
+  const [removed, setRemoved] = useState(false);
+  const [editing, setEditing] = useState(false);
   const [names, setNames] = useState(false);
   const [solo, setSolo] = useState(false);
   const [snap, setSnap] = useState(false);
@@ -78,7 +87,7 @@ export default function Page() {
       try {
         const [result, recent] = await Promise.all([listOrnaments(page), listFeed(feedLimit)]);
         if (!active) return;
-        setTree(prev => prev.total === result.total && prev.items[0]?.id === result.items[0]?.id ? prev : result);
+        setTree(result);
         setFeed(recent.items);
         if (!loaded.current) {
           loaded.current = true;
@@ -98,7 +107,13 @@ export default function Page() {
   }, [page, mine, feedLimit]);
 
   useEffect(() => {
-    alreadyHung(visitorId()).then(setHung).catch(() => {});
+    loadMine(visitorId()).then(state => {
+      setHung(state.hung);
+      setEditable(state.editable);
+      setRemoved(state.deleted);
+      setMine(state.ornament?.id);
+      setMineItem(state.ornament ?? undefined);
+    }).catch(() => {});
   }, [mine]);
 
   useEffect(() => {
@@ -110,9 +125,10 @@ export default function Page() {
   const { shape, color } = draft;
   const view = useMemo(() => {
     if (!preview) return { items: tree.items, preview, festive, names: names && !solo, snap, focusId: step === "success" ? mine : undefined };
-    const sample = { ...emptyDraft, id: tree.total + 1, createdAt: 0, shape, color };
-    return { items: [sample, ...tree.items.slice(0, capacity - 1)], preview, festive, names: false, snap, focusId: sample.id };
-  }, [tree, shape, color, preview, step, mine, festive, names, solo, snap]);
+    const sample = { ...emptyDraft, id: editing && mine ? mine : tree.total + 1, createdAt: 0, shape, color };
+    const rest = editing ? tree.items.filter(item => item.id !== mine) : tree.items.slice(0, capacity - 1);
+    return { items: [sample, ...rest], preview, festive, names: false, snap, focusId: sample.id };
+  }, [tree, shape, color, preview, step, mine, festive, names, solo, snap, editing]);
 
   function go(next: Step) {
     setStep(next);
@@ -120,23 +136,49 @@ export default function Page() {
   }
   function begin() {
     setOpened(undefined);
+    setEditing(false);
+    setDraft(emptyDraft);
+    setPage(0);
+    go("choose");
+  }
+  function beginEdit(item?: Ornament) {
+    const current = item ?? mineItem ?? tree.items.find(entry => entry.id === mine) ?? feed.find(entry => entry.id === mine);
+    if (!current || !editable) return;
+    setOpened(undefined);
+    setEditing(true);
+    setDraft({ shape: current.shape, color: current.color, nickname: current.nickname, memo: current.memo });
     setPage(0);
     go("choose");
   }
   async function submit(e: FormEvent) {
     e.preventDefault();
     const data = parseDraft(draft);
-    if (!data || saving || hung) return;
+    if (!data || saving || (!editing && hung)) return;
     setSaving(true);
     try {
-      const item = await addOrnament(data, visitorId());
+      const item = editing ? await updateOrnament(data) : await addOrnament(data, visitorId());
       setHung(true);
-      setTree(prev => ({ total: item.id, items: [item, ...prev.items.filter(i => i.id !== item.id)].slice(0, capacity) }));
+      setEditable(true);
+      setRemoved(false);
+      setTree(prev => ({
+        total: editing ? prev.total : prev.total + 1,
+        items: [item, ...prev.items.filter(i => i.id !== item.id)].slice(0, capacity),
+      }));
+      setFeed(prev => [item, ...prev.filter(i => i.id !== item.id)]);
       setMine(item.id);
+      setMineItem(item);
       setDraft(emptyDraft);
-      go("success");
-    } catch {
-      setNotice("장식을 달지 못했어요. 잠시 후 다시 시도해 주세요.");
+      if (editing) {
+        setEditing(false);
+        setNotice("장식을 수정했어요.");
+        go("home");
+      } else {
+        go("success");
+      }
+    } catch (error) {
+      setNotice(error instanceof Error && error.message !== "supabase"
+        ? error.message
+        : editing ? "장식을 수정하지 못했어요. 잠시 후 다시 시도해 주세요." : "장식을 달지 못했어요. 잠시 후 다시 시도해 주세요.");
     } finally {
       setSaving(false);
     }
@@ -194,13 +236,15 @@ export default function Page() {
           </>}
           {preview && <>
             <p className="eyebrow">{step === "choose" ? "1 / 2. 장식 선택" : "2 / 2. 닉네임과 메모"}</p>
-            <h1>{step === "choose" ? "어떤 장식을 달아 볼까요?" : "어떤 마음을 남길까요?"}</h1>
+            <h1>{step === "choose"
+              ? editing ? "장식 모양과 색을 바꿔 볼까요?" : "어떤 장식을 달아 볼까요?"
+              : editing ? "남긴 마음을 고쳐 볼까요?" : "어떤 마음을 남길까요?"}</h1>
           </>}
         </div>
 
         <div className="visual">
           <Tree view={view} onOpen={id => setOpened(tree.items.find(item => item.id === id))} />
-          {preview ? <span className="preview-label">내 장식 미리보기</span> :
+          {preview ? <span className="preview-label">{editing ? "수정 미리보기" : "내 장식 미리보기"}</span> :
             <p className="hint"><Rotate3D size={19}/>드래그해서 트리를 돌려보세요</p>}
           {step === "home" && tree.total > capacity &&
             <div className="pagination">
@@ -213,9 +257,14 @@ export default function Page() {
         <div className="actions">
           {step === "intro" && <button className="primary" onClick={() => go("home")}>트리 보러 가기 <ArrowRight /></button>}
           {step === "home" && <div className="home-actions">
-            {hung
-              ? <p className="hung" role="status">이 브라우저에서는 장식을 하나만 달 수 있어요. 트리는 계속 둘러볼 수 있어요.</p>
-              : <button className="primary" onClick={begin}><Plus /> 내 장식 달기</button>}
+            {removed
+              ? <p className="hung" role="status">삭제된 장식은 수정하거나 다시 등록할 수 없어요. 트리는 계속 둘러볼 수 있어요.</p>
+              : hung
+                ? <>
+                  {editable && <button className="primary" onClick={() => beginEdit()}>내 장식 수정</button>}
+                  <p className="hung" role="status">이 브라우저에서는 장식을 하나만 달 수 있어요. 트리는 계속 둘러볼 수 있어요.</p>
+                </>
+                : <button className="primary" onClick={begin}><Plus /> 내 장식 달기</button>}
             <div className="view-modes">
               <button className="secondary" aria-pressed={names} onClick={() => setNames(!names)}>
                 {names ? "닉네임 숨기기" : "닉네임 함께 보기"}
@@ -264,7 +313,9 @@ export default function Page() {
                   onChange={e => setDraft({ ...draft, memo: e.target.value })} />
                 <p className="privacy">닉네임과 메모는 트리를 보는 모두에게 공개돼요.</p>
               </div>
-              <button className="primary" type="submit" disabled={!parseDraft(draft) || saving}>{saving ? "장식을 달고 있어요…" : "트리에 달기"}</button>
+              <button className="primary" type="submit" disabled={!parseDraft(draft) || saving}>
+                {saving ? (editing ? "장식을 고치고 있어요…" : "장식을 달고 있어요…") : editing ? "수정 저장" : "트리에 달기"}
+              </button>
             </form>}
         </div>
       </section>
@@ -292,7 +343,8 @@ export default function Page() {
             <button className="secondary" type="button" onClick={() => setFeedLimit(limit => limit + feedStep)}>더 보기</button>}
         </section>}
       {solo && <button className="solo-back" onClick={() => setSolo(false)}>돌아가기</button>}
-      {opened && <Note item={opened} hung={hung} close={() => setOpened(undefined)} start={begin}/>}
+      {opened && <Note item={opened} hung={hung} mine={editable && opened.id === mine}
+        close={() => setOpened(undefined)} start={begin} edit={() => beginEdit(opened)}/>}
       {(notice || offline) && <div className="toast" role="status">{notice || "트리에 다시 연결하고 있어요."}</div>}
     </main>
   );
