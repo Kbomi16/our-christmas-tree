@@ -44,6 +44,16 @@ test("데이터베이스는 공개 읽기만 허용하고 수정 비밀 해시�
   assert.match(edit, /add column if not exists deleted_at/);
 });
 
+test("홈 화면 설치에 필요한 매니페스트와 서비스 워커를 둔다", () => {
+  const manifest = readFileSync(new URL("../app/manifest.ts", import.meta.url), "utf8");
+  const worker = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
+  assert.match(manifest, /display: "standalone"/);
+  assert.match(manifest, /\/icon-192\.png/);
+  assert.match(manifest, /\/icon-512\.png/);
+  assert.match(worker, /addEventListener\("fetch"/);
+  assert.match(worker, /request\.mode === "navigate"/);
+});
+
 test("관리자 비밀번호와 서버 비밀 키는 예시 파일에 값 없이 이름만 적는다", () => {
   const example = readFileSync(new URL("../.env.example", import.meta.url), "utf8");
   assert.match(example, /^ADMIN_PASSWORD=$/m);
