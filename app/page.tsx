@@ -3,9 +3,10 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import Image from "next/image";
 import {
-  ArrowRight, Check, ChevronLeft, ChevronRight, CircleCheck, Heart, Plus,
+  ArrowRight, Check, ChevronLeft, ChevronRight, CircleCheck, Download, Heart, Plus,
   Rotate3D, Share2, Users, X,
 } from "lucide-react";
+import type { TreeHandle } from "./tree/Tree";
 import {
   capacity, celebrationAt, colors, limits, parseDraft, shapes, type Color,
   type Draft, type Ornament, type Shape, type TreePage,
@@ -79,6 +80,7 @@ export default function Page() {
   const [people, setPeople] = useState(false);
   const [snap, setSnap] = useState(false);
   const loaded = useRef(false);
+  const treeView = useRef<TreeHandle>(null);
   const preview = step === "choose" || step === "write";
   const festive = tree.total >= celebrationAt;
 
@@ -143,11 +145,11 @@ export default function Page() {
 
   const { shape, color } = draft;
   const view = useMemo(() => {
-    if (!preview) return { items: tree.items, preview, festive, names: names && !solo, snap, focusId: step === "success" ? mine : undefined };
+    if (!preview) return { items: tree.items, preview, festive, names, snap, focusId: step === "success" ? mine : undefined };
     const sample = { ...emptyDraft, id: editing && mine ? mine : tree.total + 1, createdAt: 0, shape, color };
     const rest = editing ? tree.items.filter(item => item.id !== mine) : tree.items.slice(0, capacity - 1);
     return { items: [sample, ...rest], preview, festive, names: false, snap, focusId: sample.id };
-  }, [tree, shape, color, preview, step, mine, festive, names, solo, snap, editing]);
+  }, [tree, shape, color, preview, step, mine, festive, names, snap, editing]);
 
   function go(next: Step) {
     setStep(next);
@@ -214,6 +216,73 @@ export default function Page() {
       if (!(error instanceof Error && error.name === "AbortError")) window.prompt("트리 링크를 복사해 주세요.", url);
     }
   }
+  async function saveImage() {
+    const source = treeView.current?.capture();
+    if (!source) {
+      setNotice("트리 이미지를 저장하지 못했어요.");
+      return;
+    }
+    const output = document.createElement("canvas");
+    output.width = source.width;
+    output.height = source.height;
+    const context = output.getContext("2d");
+    if (!context) {
+      setNotice("트리 이미지를 저장하지 못했어요.");
+      return;
+    }
+    const gradient = context.createLinearGradient(0, 0, 0, output.height);
+    if (festive) {
+      gradient.addColorStop(0, "#1b2744");
+      gradient.addColorStop(0.42, "#2a3558");
+      gradient.addColorStop(1, "#4a3428");
+    } else {
+      gradient.addColorStop(0, "#fbf7f2");
+      gradient.addColorStop(1, "#f6e5d2");
+    }
+    context.fillStyle = gradient;
+    context.fillRect(0, 0, output.width, output.height);
+    context.drawImage(source, 0, 0);
+    const scaleX = source.width / Math.max(1, source.clientWidth);
+    const scaleY = source.height / Math.max(1, source.clientHeight);
+    const canvasBox = source.getBoundingClientRect();
+    context.font = `700 ${11 * scaleY}px Pretendard, sans-serif`;
+    context.textAlign = "center";
+    context.textBaseline = "middle";
+    for (const tag of document.querySelectorAll<HTMLElement>(".nicks .nick")) {
+      const box = tag.getBoundingClientRect();
+      const x = (box.left + box.width / 2 - canvasBox.left) * scaleX;
+      const y = (box.top + box.height / 2 - canvasBox.top) * scaleY;
+      const width = box.width * scaleX;
+      const height = box.height * scaleY;
+      context.fillStyle = "#fffdf8e8";
+      context.beginPath();
+      context.roundRect(x - width / 2, y - height / 2, width, height, height / 2);
+      context.fill();
+      context.fillStyle = "#5c4636";
+      context.fillText(tag.textContent || "", x, y);
+    }
+    const blob = await new Promise<Blob | null>(resolve => output.toBlob(resolve, "image/png"));
+    if (!blob) {
+      setNotice("트리 이미지를 저장하지 못했어요.");
+      return;
+    }
+    const file = new File([blob], "ukteu-tree.png", { type: "image/png" });
+    try {
+      if (navigator.canShare?.({ files: [file] })) {
+        await navigator.share({ files: [file], title: "우크트" });
+        return;
+      }
+    } catch (error) {
+      if (error instanceof Error && error.name === "AbortError") return;
+    }
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "ukteu-tree.png";
+    link.click();
+    URL.revokeObjectURL(url);
+    setNotice("트리 이미지를 저장했어요.");
+  }
 
   return (
     <main className={`page ${step} ${preview ? "editor" : ""} ${festive ? "festive" : ""} ${solo ? "solo" : ""}`}>
@@ -247,10 +316,7 @@ export default function Page() {
             <h1>모두가 함께 꾸미는<br/><em>크리스마스 트리예요</em></h1>
             {festive
               ? <p className="description">장식 50개가 모였어요. 트리 불빛이 켜졌어요.</p>
-              : <div className="share-call">
-                <p className="description">장식 50개가 모이면 트리 불빛이 켜져요. 친구에게 공유해서 함께 채워 주세요!</p>
-                <button className="secondary share-now" onClick={share}><Share2 /> 공유하기</button>
-              </div>}
+              : <p className="description">장식 50개가 모이면 트리 불빛이 켜져요.<br/>친구에게 공유해서 함께 채워 주세요!</p>}
           </>}
           {step === "success" && <>
             <span className="badge"><CircleCheck size={17}/>등록 완료</span>
@@ -266,7 +332,7 @@ export default function Page() {
         </div>
 
         <div className="visual">
-          <Tree view={view} onOpen={id => setOpened(tree.items.find(item => item.id === id))} />
+          <Tree ref={treeView} view={view} onOpen={id => setOpened(tree.items.find(item => item.id === id))} />
           {preview ? <span className="preview-label">{editing ? "수정 미리보기" : "내 장식 미리보기"}</span> :
             <p className="hint"><Rotate3D size={19}/>드래그해서 트리를 돌려보세요</p>}
           {step === "home" && tree.total > capacity &&
@@ -373,7 +439,15 @@ export default function Page() {
             </div>
           </aside>
         </div>}
-      {solo && <button className="solo-back" onClick={() => setSolo(false)}>돌아가기</button>}
+      {solo &&
+        <div className="solo-bar">
+          <button className="secondary" type="button" aria-pressed={names} onClick={() => setNames(!names)}>
+            {names ? "닉네임 숨기기" : "닉네임 함께 보기"}
+          </button>
+          <button className="secondary" type="button" onClick={share}><Share2 /> 공유하기</button>
+          {festive && <button className="secondary" type="button" onClick={() => { void saveImage(); }}><Download /> 이미지로 저장</button>}
+          <button className="solo-back" type="button" onClick={() => setSolo(false)}>돌아가기</button>
+        </div>}
       {opened && <Note item={opened} hung={hung} mine={editable && opened.id === mine}
         close={() => setOpened(undefined)} start={begin} edit={() => beginEdit(opened)}/>}
       {(notice || offline) && <div className="toast" role="status">{notice || "트리에 다시 연결하고 있어요."}</div>}

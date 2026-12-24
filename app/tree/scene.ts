@@ -21,8 +21,8 @@ function disposeMesh(mesh: T.Mesh | T.Points) {
 export function createScene(
   canvas: HTMLCanvasElement, marker: HTMLElement, poster: HTMLElement, labels: HTMLElement, onOpen: (id: number) => void,
 ) {
-  const context = canvas.getContext("webgl2", { antialias: true, alpha: true });
-  const renderer = context && new T.WebGLRenderer({ canvas, context, alpha: true });
+  const context = canvas.getContext("webgl2", { antialias: true, alpha: true, preserveDrawingBuffer: true });
+  const renderer = context && new T.WebGLRenderer({ canvas, context, alpha: true, preserveDrawingBuffer: true });
   const scene = new T.Scene();
   const camera = new T.OrthographicCamera(-4, 4, 4, -4, 0.1, 50);
   const model = renderer && evergreen();
@@ -304,6 +304,10 @@ export function createScene(
   return {
     update,
     webgl: !!renderer,
+    capture() {
+      if (renderer && model) renderer.render(scene, camera);
+      return canvas;
+    },
     destroy() {
       controller.abort();
       observer.disconnect();
